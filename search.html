@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Search — Smart Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">📚</div>
+        <div><div class="brand-name">Smart Study Planner</div></div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+      <a href="index.html"       class="nav-link "><span class="nav-icon">📊</span>Dashboard</a>
+      <a href="task.html"        class="nav-link "><span class="nav-icon">➕</span>Add Task</a>
+      <a href="all-tasks.html"   class="nav-link "><span class="nav-icon">📋</span>All Tasks</a>
+      <a href="search.html"      class="nav-link active"><span class="nav-icon">🔍</span>Search</a>
+      <div class="nav-section-label">Tools</div>
+      <a href="study-timer.html" class="nav-link "><span class="nav-icon">⏱️</span>Study Timer</a>
+      <a href="weekly-plan.html" class="nav-link "><span class="nav-icon">📅</span>Weekly Plan</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-av">S</div>
+        <div><div class="user-name">Smart Study Planner</div><div class="user-role">Student</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header anim d1">
+      <div class="page-title-wrap">
+        <div class="page-eyebrow">Search</div>
+        <div class="page-title">🔍 Search Tasks</div>
+        <div class="page-sub">Binary Search O(log n) on name prefix · Linear scan for filters</div>
+      </div>
+    </div>
+
+    <!-- Search box -->
+    <div class="card anim d2" style="margin-bottom:1.2rem;">
+      <div class="card-head"><div class="card-title">Search &amp; Filter</div></div>
+      <div class="card-body">
+        <div class="search-bar">
+          <span>🔍</span>
+          <input type="text" id="searchInput" placeholder="Search by task name, subject or notes…" autocomplete="off">
+          <button id="btnClear" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:.9rem;">✕</button>
+        </div>
+        <div class="filter-row">
+          <select id="filterPriority" class="form-select" style="width:140px;">
+            <option value="">All Priorities</option>
+            <option value="1">🔴 High</option>
+            <option value="2">🟡 Medium</option>
+            <option value="3">🟢 Low</option>
+          </select>
+          <select id="filterStatus" class="form-select" style="width:150px;">
+            <option value="">All Status</option>
+            <option value="todo">To Do</option>
+            <option value="in_progress">In Progress</option>
+            <option value="completed">Completed</option>
+          </select>
+          <select id="filterDeadline" class="form-select" style="width:150px;">
+            <option value="">All Deadlines</option>
+            <option value="today">Today</option>
+            <option value="week">This Week</option>
+            <option value="overdue">Overdue</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" id="btnReset">Clear Filters</button>
+        </div>
+        <div id="searchMeta" style="margin-top:.75rem;font-size:.75rem;font-weight:700;color:var(--text3);"></div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem;" class="anim d3">
+      <span style="font-family:'Poppins',sans-serif;font-weight:700;font-size:.95rem;color:var(--text);">Results</span>
+      <span id="resultCount" style="font-size:.72rem;font-weight:800;color:var(--orange);background:rgba(255,122,61,.1);padding:.2rem .65rem;border-radius:20px;">0</span>
+    </div>
+    <div id="resultsGrid" class="anim d4" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.9rem;"></div>
+  </main>
+</div>
+<div class="notif" id="notif"></div>
+<script src="script.js"></script>
+<script>
+  function showNotif(msg,type='success'){
+    const el=document.getElementById('notif');
+    el.textContent=(type==='success'?'✅ ':'❌ ')+msg;
+    el.className=`notif notif-${type} show`;
+    setTimeout(()=>el.classList.remove('show'),3000);
+  }
+
+  function pLabel(p){return p==1?'High':p==3?'Low':'Medium';}
+  function pClass(p){return p==1?'badge-high':p==3?'badge-low':'badge-medium';}
+  function statusLabel(s){return s==='completed'?'Completed':s==='in_progress'?'In Progress':'To Do';}
+  function statusClass(s){return s==='completed'?'badge-completed':s==='in_progress'?'badge-progress':'badge-todo';}
+  function borderColor(p){return p==1?'var(--red)':p==3?'var(--green)':'var(--gold)';}
+
+  let timeout;
+  const filters={search:'',priority:'',status:'',deadline:''};
+
+  function sortByName(tasks){
+    return tasks.slice().sort((a,b)=>a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  }
+
+  function binarySearchPrefix(sorted,prefix){
+    const p=prefix.toLowerCase();
+    if(!p) return sorted.slice();
+
+    let lo=0,hi=sorted.length-1,found=-1;
+
+    while(lo<=hi){
+      const mid=(lo+hi)>>1;
+      const n=sorted[mid].name.toLowerCase();
+
+      if(n.startsWith(p)){found=mid;break;}
+      n<p?lo=mid+1:hi=mid-1;
+    }
+
+    if(found===-1) return [];
+
+    let l=found,r=found;
+    while(l>0&&sorted[l-1].name.toLowerCase().startsWith(p))l--;
+    while(r<sorted.length-1&&sorted[r+1].name.toLowerCase().startsWith(p))r++;
+
+    return sorted.slice(l,r+1);
+  }
+
+  async function performSearch(){
+    await taskManager.loadTasks();   // 🔥 IMPORTANT
+
+    const all = taskManager.getAllTasks();
+    let results=[...all];
+    let algo='Linear scan O(n)';
+
+    const onlyName=filters.search&&!filters.priority&&!filters.status&&!filters.deadline;
+
+    if(filters.search){
+      const q=filters.search.toLowerCase();
+
+      if(onlyName){
+        algo='Binary Search O(log n)';
+        const sorted=sortByName(all);
+        const bs=binarySearchPrefix(sorted,q);
+        const bsIds=new Set(bs.map(t=>t.id));
+
+        const extra=all.filter(t=>
+          !bsIds.has(t.id)&&
+          (t.subject.toLowerCase().includes(q)||
+          (t.notes&&t.notes.toLowerCase().includes(q)))
+        );
+
+        results=[...bs,...extra];
+      } else {
+        results=results.filter(t=>
+          t.name.toLowerCase().includes(q)||
+          t.subject.toLowerCase().includes(q)||
+          (t.notes&&t.notes.toLowerCase().includes(q))
+        );
+      }
+    }
+
+    if(filters.priority)
+      results=results.filter(t=>t.priority==parseInt(filters.priority));
+
+    if(filters.status)
+      results=results.filter(t=>t.status===filters.status);
+
+    if(filters.deadline){
+      const now=new Date();
+      const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+
+      results=results.filter(t=>{
+        const dl=new Date(`${t.deadlineDate}T${t.deadlineTime || "23:59"}`);
+
+        if(filters.deadline==='today') return dl.toDateString()===today.toDateString();
+        if(filters.deadline==='week') return dl>=today&&dl<=new Date(today.getTime()+7*86400000);
+        if(filters.deadline==='overdue') return dl<today&&t.status!=='completed';
+
+        return true;
+      });
+    }
+
+    document.getElementById('resultCount').textContent =
+      results.length+' result'+(results.length!==1?'s':'');
+
+    document.getElementById('searchMeta').innerHTML =
+      filters.search ? `<span class="algo-badge">Algorithm: ${algo}</span>` : '';
+
+    const grid=document.getElementById('resultsGrid');
+
+    grid.innerHTML=results.length===0
+      ?'<div class="card" style="grid-column:1/-1"><div class="empty"><div class="empty-icon">🔍</div><div class="empty-title">No results found</div></div></div>'
+      :results.map(t=>`
+        <div class="task-card" style="border-left:4px solid ${borderColor(t.priority)};">
+          <div class="task-card-head">
+            <span class="task-card-name">${t.name}</span>
+            <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
+          </div>
+          <div class="task-meta">
+            <span>📚 ${t.subject}</span>
+            <span>📅 ${t.deadlineDate}</span>
+            <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
+          </div>
+          <div class="task-actions">
+            ${t.status!=='completed'?`<button class="btn btn-success btn-sm" onclick="markDone(${t.id})">✅ Done</button>`:''}
+            <a href="task.html?edit=${t.id}" class="btn btn-secondary btn-sm">✏️ Edit</a>
+            <button class="btn btn-danger btn-sm" onclick="deleteTask(${t.id})">🗑️ Delete</button>
+          </div>
+        </div>
+      `).join('');
+  }
+
+  document.getElementById('searchInput').addEventListener('input',function(){
+    filters.search=this.value.trim();
+    clearTimeout(timeout);
+    timeout=setTimeout(performSearch,250);
+  });
+
+  document.getElementById('btnClear').addEventListener('click',()=>{
+    document.getElementById('searchInput').value='';
+    filters.search='';
+    performSearch();
+  });
+
+  document.getElementById('filterPriority').addEventListener('change',function(){
+    filters.priority=this.value;
+    performSearch();
+  });
+
+  document.getElementById('filterStatus').addEventListener('change',function(){
+    filters.status=this.value;
+    performSearch();
+  });
+
+  document.getElementById('filterDeadline').addEventListener('change',function(){
+    filters.deadline=this.value;
+    performSearch();
+  });
+
+  document.getElementById('btnReset').addEventListener('click',()=>{
+    filters.search=filters.priority=filters.status=filters.deadline='';
+    document.getElementById('searchInput').value='';
+    document.getElementById('filterPriority').value='';
+    document.getElementById('filterStatus').value='';
+    document.getElementById('filterDeadline').value='';
+    performSearch();
+  });
+
+  window.markDone = async function(id){
+    await taskManager.markTaskDone(id);
+    showNotif('Task completed!');
+    performSearch();
+  };
+
+  window.deleteTask = async function(id){
+    if(confirm('Delete?')){
+      await taskManager.deleteTask(id);
+      showNotif('Deleted.','error');
+      performSearch();
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", async function(){
+    await performSearch();
+  });
+</script>
+</body></html>

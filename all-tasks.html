@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>All Tasks — Smart Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">📚</div>
+        <div><div class="brand-name">Smart Study Planner</div></div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+      <a href="index.html"       class="nav-link "><span class="nav-icon">📊</span>Dashboard</a>
+      <a href="task.html"        class="nav-link "><span class="nav-icon">➕</span>Add Task</a>
+      <a href="all-tasks.html"   class="nav-link active"><span class="nav-icon">📋</span>All Tasks</a>
+      <a href="search.html"      class="nav-link "><span class="nav-icon">🔍</span>Search</a>
+      <div class="nav-section-label">Tools</div>
+      <a href="study-timer.html" class="nav-link "><span class="nav-icon">⏱️</span>Study Timer</a>
+      <a href="weekly-plan.html" class="nav-link "><span class="nav-icon">📅</span>Weekly Plan</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-av">S</div>
+        <div><div class="user-name">Smart Study Planner</div><div class="user-role">Student</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header anim d1">
+      <div class="page-title-wrap">
+        <div class="page-eyebrow">Tasks</div>
+        <div class="page-title">📋 All Tasks</div>
+        <div class="page-sub">View, sort and manage all your study tasks</div>
+      </div>
+      <a href="task.html" class="btn btn-primary">＋ New Task</a>
+    </div>
+
+    <!-- Sort controls -->
+    <div class="card anim d2" style="margin-bottom:1.2rem;">
+      <div class="card-head">
+        <div><div class="card-title">⚡ Sort Algorithm</div><div class="card-sub">Using Bubble Sort — O(n²) — sorts by date &amp; priority</div></div>
+        <div style="display:flex;gap:.5rem;align-items:center;">
+          <span id="taskCount" style="font-size:.72rem;font-weight:800;color:var(--text3);">0 tasks</span>
+          <button id="btnSort" class="btn btn-primary btn-sm">🔄 Sort Tasks</button>
+        </div>
+      </div>
+      <div class="card-body" id="sortInfo" style="display:none;padding:.75rem 1.35rem;background:rgba(255,122,61,.06);border-top:1.5px solid var(--border);">
+      </div>
+    </div>
+
+    <!-- Tasks grid -->
+    <div id="tasksGrid" class="anim d3" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.9rem;"></div>
+  </main>
+</div>
+<div class="notif" id="notif"></div>
+<script src="script.js"></script>
+<script>
+  function showNotif(msg,type='success'){
+    const el=document.getElementById('notif');
+    el.textContent=(type==='success'?'✅ ':'❌ ')+msg;
+    el.className=`notif notif-${type} show`;
+    setTimeout(()=>el.classList.remove('show'),3000);
+  }
+
+  function pLabel(p){return p==1?'High':p==3?'Low':'Medium';}
+  function pClass(p){return p==1?'badge-high':p==3?'badge-low':'badge-medium';}
+  function statusLabel(s){return s==='completed'?'Completed':s==='in_progress'?'In Progress':'To Do';}
+  function statusClass(s){return s==='completed'?'badge-completed':s==='in_progress'?'badge-progress':'badge-todo';}
+  function borderColor(p){return p==1?'var(--red)':p==3?'var(--green)':'var(--gold)';}
+
+  let currentTasks=[];
+
+  function taskCard(t){
+    const dl=new Date(`${t.deadlineDate}T${t.deadlineTime || "23:59"}`);
+    const overdue=dl<new Date()&&t.status!=='completed';
+
+    return `<div class="task-card" style="border-left:4px solid ${borderColor(t.priority)};">
+      <div class="task-card-head">
+        <span class="task-card-name">${t.name}</span>
+        <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
+      </div>
+
+      <div class="task-meta">
+        <span>📚 ${t.subject || "General"}</span>
+        <span>⏱️ ${t.duration || 0}h</span>
+        <span class="${overdue?'badge badge-overdue':''}">
+          📅 ${t.deadlineDate}${overdue?' (Overdue)':''}
+        </span>
+        <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
+      </div>
+
+      ${t.notes?`<div style="font-size:.75rem;color:var(--text3);margin-bottom:.6rem;padding:.4rem .6rem;background:var(--warm-50);border-radius:8px;">${t.notes}</div>`:''}
+
+      <div class="task-actions">
+        ${t.status!=='completed'?`<button class="btn btn-success btn-sm" onclick="markDone(${t.id})">✅ Done</button>`:''}
+        <a href="task.html?edit=${t.id}" class="btn btn-secondary btn-sm">✏️ Edit</a>
+        <button class="btn btn-danger btn-sm" onclick="deleteTaskFromUI(${t.id})">🗑️ Delete</button>
+      </div>
+    </div>`;
+  }
+
+  function renderTasks(tasks){
+    currentTasks = tasks;
+
+    document.getElementById('taskCount').textContent =
+      currentTasks.length + ' task' + (currentTasks.length !== 1 ? 's' : '');
+
+    const grid = document.getElementById('tasksGrid');
+
+    grid.innerHTML = currentTasks.length === 0
+      ? '<div class="card" style="grid-column:1/-1"><div class="empty"><div class="empty-icon">📋</div><div class="empty-title">No tasks found</div><div class="empty-sub"><a href="task.html" class="btn btn-primary" style="margin-top:.5rem;">Add Task</a></div></div></div>'
+      : currentTasks.map(taskCard).join('');
+  }
+
+  async function loadTasks() {
+    await taskManager.loadTasks();   // 🔥 load from MySQL backend
+    renderTasks(taskManager.getAllTasks());
+  }
+
+  let sorting=false;
+  document.getElementById('btnSort').addEventListener('click', async function(){
+    if(sorting) return;
+    sorting=true;
+    this.disabled=true;
+    this.textContent='⏳ Sorting...';
+
+    const info=document.getElementById('sortInfo');
+    info.style.display='block';
+    info.innerHTML='<span style="font-weight:700;color:var(--orange);">🔄 Bubble Sort running — comparing date &amp; priority…</span>';
+
+    const arr=[...currentTasks];
+    const n=arr.length;
+
+    for(let i=0;i<n-1;i++){
+      for(let j=0;j<n-i-1;j++){
+        const da=new Date(`${arr[j].deadlineDate}T${arr[j].deadlineTime || "23:59"}`);
+        const db=new Date(`${arr[j+1].deadlineDate}T${arr[j+1].deadlineTime || "23:59"}`);
+
+        if(da>db || (da.getTime()===db.getTime() && parseInt(arr[j].priority)>parseInt(arr[j+1].priority))){
+          [arr[j],arr[j+1]]=[arr[j+1],arr[j]];
+        }
+      }
+      await new Promise(r=>setTimeout(r,30));
+    }
+
+    renderTasks(arr);
+
+    info.innerHTML='<span style="font-weight:700;color:var(--green-d);">✅ Sort complete! Tasks sorted by deadline &amp; priority.</span>';
+    showNotif('Tasks sorted successfully!');
+    sorting=false;
+    this.disabled=false;
+    this.textContent='🔄 Sort Tasks';
+  });
+
+  window.markDone = async function(id){
+    await taskManager.markTaskDone(id);   // 🔥 updates MySQL
+    showNotif('Task completed!');
+    await loadTasks();
+  };
+
+  window.deleteTaskFromUI = async function(id){
+    if(confirm('Delete this task?')){
+      await taskManager.deleteTask(id);   // 🔥 deletes from MySQL
+      showNotif('Task deleted.','error');
+      await loadTasks();
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", async function(){
+    await loadTasks();
+  });
+</script>
+</body></html>

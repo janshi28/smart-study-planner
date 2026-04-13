@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard — Smart Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    .today-plan-card {
+      margin-bottom: 1.2rem;
+    }
+
+    .today-plan-box {
+      background: #fffaf6;
+      border: 1px solid #f2d7c7;
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+      min-height: 220px;
+    }
+
+    .today-plan-heading {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+
+    .today-plan-list {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .today-plan-list li {
+      margin-bottom: 10px;
+      color: var(--text2);
+      font-weight: 600;
+      line-height: 1.6;
+    }
+
+    .today-custom-note {
+      margin-top: 10px;
+      padding: 14px;
+      border-radius: 14px;
+      background: #fff4eb;
+      border: 1px dashed #f0b78f;
+      color: #6a3d1f;
+      font-size: 14px;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      font-weight: 600;
+    }
+
+    .today-empty {
+      color: var(--text3);
+      font-weight: 600;
+      font-size: .88rem;
+      margin-top: .4rem;
+    }
+
+    /* ===== Elegant Quote Card ===== */
+    .quote-luxury-wrap {
+      margin-top: 18px;
+      max-width: 980px;
+      min-height: 170px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 30px 34px;
+      border-radius: 28px;
+      background: linear-gradient(135deg, #fffaf6 0%, #fff4ec 100%);
+      border: 1px solid #f2d8c6;
+      box-shadow: 0 14px 34px rgba(255, 122, 61, 0.06);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .quote-luxury-wrap::before {
+      content: "";
+      position: absolute;
+      top: -40px;
+      right: -30px;
+      width: 180px;
+      height: 180px;
+      background: radial-gradient(circle, rgba(255, 200, 160, 0.18) 0%, rgba(255, 200, 160, 0) 70%);
+      border-radius: 50%;
+    }
+
+    .quote-luxury-wrap::after {
+      content: "❝";
+      position: absolute;
+      top: 18px;
+      left: 24px;
+      font-size: 64px;
+      color: rgba(255, 122, 61, 0.08);
+      font-family: Georgia, serif;
+      font-weight: bold;
+    }
+
+    .quote-luxury-left {
+      flex: 1;
+      position: relative;
+      z-index: 2;
+    }
+
+    .quote-luxury-top {
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: #ff7a3d;
+      margin-bottom: 14px;
+    }
+
+    .quote-luxury-main {
+      font-size: 1.45rem;
+      line-height: 1.9;
+      font-weight: 800;
+      color: #5b3824;
+      font-style: italic;
+      max-width: 760px;
+    }
+
+    .quote-luxury-sub {
+      margin-top: 16px;
+      font-size: 0.95rem;
+      color: #a06f52;
+      font-weight: 700;
+    }
+
+    .quote-luxury-right {
+      width: 130px;
+      height: 130px;
+      min-width: 130px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .quote-luxury-circle {
+      width: 105px;
+      height: 105px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #ffe9d8, #fff3ea);
+      box-shadow: inset 0 0 0 10px rgba(255,255,255,0.35);
+      animation: softPulse 4.5s ease-in-out infinite;
+    }
+
+    .quote-luxury-icon {
+      position: absolute;
+      font-size: 2rem;
+      color: #ff9a5f;
+      animation: gentleFloat 3.5s ease-in-out infinite;
+    }
+
+    @keyframes gentleFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.05); opacity: 0.92; }
+    }
+
+    @media (max-width: 900px) {
+      .today-plan-grid {
+        grid-template-columns: 1fr !important;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .quote-luxury-wrap {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 24px 20px;
+        gap: 20px;
+      }
+
+      .quote-luxury-main {
+        font-size: 1.08rem;
+        line-height: 1.8;
+      }
+
+      .quote-luxury-right {
+        width: 100%;
+        height: 80px;
+        min-width: auto;
+        justify-content: flex-start;
+      }
+
+      .quote-luxury-circle {
+        width: 78px;
+        height: 78px;
+      }
+
+      .quote-luxury-icon {
+        font-size: 1.5rem;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">📚</div>
+        <div><div class="brand-name">Smart Study Planner</div></div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+      <a href="index.html" class="nav-link active"><span class="nav-icon">📊</span>Dashboard</a>
+      <a href="task.html" class="nav-link"><span class="nav-icon">➕</span>Add Task</a>
+      <a href="all-tasks.html" class="nav-link"><span class="nav-icon">📋</span>All Tasks</a>
+      <a href="search.html" class="nav-link"><span class="nav-icon">🔍</span>Search</a>
+
+      <div class="nav-section-label">Tools</div>
+      <a href="study-timer.html" class="nav-link"><span class="nav-icon">⏱️</span>Study Timer</a>
+      <a href="weekly-plan.html" class="nav-link"><span class="nav-icon">📅</span>Weekly Plan</a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-av">S</div>
+        <div>
+          <div class="user-name">Smart Study Planner</div>
+          <div class="user-role">Student</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- Header -->
+    <div class="page-header anim d1" style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;">
+      <div class="page-title-wrap">
+        <div class="page-eyebrow">Welcome back 👋</div>
+        <div class="page-sub" id="dateDisplay"></div>
+        <div class="page-title">Dashboard</div>
+
+        <!-- Elegant Quote -->
+        <div class="quote-luxury-wrap">
+          <div class="quote-luxury-left">
+            <div class="quote-luxury-top">Today’s Thought</div>
+            <div id="weeklyQuoteText" class="quote-luxury-main">
+              “Stay consistent. Your small efforts today will become tomorrow’s confidence.”
+            </div>
+            <div id="weeklyQuoteSub" class="quote-luxury-sub">
+              Calm effort. Clear mind. Strong future.
+            </div>
+          </div>
+
+          <div class="quote-luxury-right">
+            <div class="quote-luxury-circle"></div>
+            <div class="quote-luxury-icon">👩‍🎓</div>
+          </div>
+        </div>
+      </div>
+
+      <a href="task.html" class="btn btn-primary">＋ &nbsp;New Task</a>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid anim d2">
+      <div class="stat-card sc-orange">
+        <div class="stat-icon-wrap">📋</div>
+        <div class="stat-val" id="totalTasks">0</div>
+        <div class="stat-label">Total Tasks</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="barTotal" style="width:0%"></div></div>
+      </div>
+
+      <div class="stat-card sc-teal">
+        <div class="stat-icon-wrap">✅</div>
+        <div class="stat-val" id="completedTasks">0</div>
+        <div class="stat-label">Completed</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="barDone" style="width:0%"></div></div>
+      </div>
+
+      <div class="stat-card sc-gold">
+        <div class="stat-icon-wrap">⏳</div>
+        <div class="stat-val" id="pendingTasks">0</div>
+        <div class="stat-label">Pending</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="barPending" style="width:0%"></div></div>
+      </div>
+
+      <div class="stat-card sc-red">
+        <div class="stat-icon-wrap">🚨</div>
+        <div class="stat-val" id="highPriorityTasks">0</div>
+        <div class="stat-label">High Priority</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="barHigh" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <!-- TODAY'S PLAN -->
+    <div class="card today-plan-card anim d3">
+      <div class="card-head">
+        <div>
+          <div class="card-title">📅 Today’s Plan</div>
+          <div class="card-sub">This updates automatically based on today</div>
+        </div>
+      </div>
+
+      <div class="card-body" id="todayWeeklyPlanContent">
+        <div class="empty">
+          <div class="empty-icon">📅</div>
+          <div class="empty-title">Loading today’s plan...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Two col -->
+    <div class="two-col anim d3" style="margin-bottom:1.2rem;">
+
+      <!-- Next Up -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🎯 Next Up Tasks</div>
+            <div class="card-sub">Sorted by nearest deadline</div>
+          </div>
+          <span id="nextCount" style="font-size:.72rem;font-weight:800;color:var(--orange);background:rgba(255,122,61,.12);padding:.2rem .65rem;border-radius:20px;">0</span>
+        </div>
+
+        <div class="card-body" id="nextUpTasks">
+          <div class="empty">
+            <div class="empty-icon">🎯</div>
+            <div class="empty-title">No pending tasks</div>
+            <div class="empty-sub">Add your first task!</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div class="card" style="display:flex;flex-direction:column;align-items:center;padding:1.4rem;">
+        <div style="font-family:'Poppins',sans-serif;font-weight:700;font-size:.9rem;color:var(--text);margin-bottom:.2rem;">Overall Progress</div>
+        <div style="font-size:.72rem;color:var(--text3);font-weight:600;margin-bottom:.8rem;">Completion rate</div>
+
+        <div class="ring-wrap" style="width:120px;height:120px;">
+          <svg width="120" height="120" viewBox="0 0 120 120">
+            <defs>
+              <linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#FF7A3D"/>
+                <stop offset="100%" stop-color="#FFB830"/>
+              </linearGradient>
+            </defs>
+            <circle class="ring-bg" cx="60" cy="60" r="52"/>
+            <circle class="ring-fill" cx="60" cy="60" r="52" id="ringFill" style="stroke:url(#rg)"/>
+          </svg>
+
+          <div class="ring-center">
+            <div class="ring-pct" id="ringPct">0%</div>
+            <div class="ring-lbl">Done</div>
+          </div>
+        </div>
+
+        <div style="width:100%;margin-top:1rem;display:flex;flex-direction:column;gap:.5rem;">
+          <div style="display:flex;justify-content:space-between;font-size:.75rem;font-weight:700;">
+            <span style="color:var(--text3);">✅ Completed</span><span id="legDone" style="color:var(--teal-d);">0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:.75rem;font-weight:700;">
+            <span style="color:var(--text3);">⏳ Pending</span><span id="legPending" style="color:var(--gold-d);">0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:.75rem;font-weight:700;">
+            <span style="color:var(--text3);">🚨 Urgent</span><span id="legHigh" style="color:var(--red);">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="card anim d4" style="margin-bottom:1.2rem;">
+      <div class="card-head">
+        <div>
+          <div class="card-title">📈 Recent Activity</div>
+          <div class="card-sub">Recently completed tasks</div>
+        </div>
+        <span id="actCount" style="font-size:.72rem;font-weight:800;color:var(--teal-d);background:rgba(46,196,182,.12);padding:.2rem .65rem;border-radius:20px;">0</span>
+      </div>
+
+      <div class="card-body" id="recentActivity">
+        <div class="empty">
+          <div class="empty-icon">📈</div>
+          <div class="empty-title">No completed tasks yet</div>
+          <div class="empty-sub">Mark tasks as done to see progress</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script src="script.js"></script>
+
+<script>
+  const _d = new Date();
+  const _days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const _mo = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+  document.getElementById('dateDisplay').textContent =
+    `${_days[_d.getDay()]}, ${_mo[_d.getMonth()]} ${_d.getDate()} ${_d.getFullYear()}`;
+
+  function showNotif(msg, type='success') {
+    const el = document.getElementById('notif');
+    el.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+    el.className = `notif notif-${type} show`;
+    setTimeout(() => el.classList.remove('show'), 3000);
+  }
+
+  function pClass(p){ return p==1 ? 'badge-high' : p==3 ? 'badge-low' : 'badge-medium'; }
+  function pLabel(p){ return p==1 ? 'High' : p==3 ? 'Low' : 'Medium'; }
+
+  function dlText(t){
+    const dl = new Date(`${t.deadlineDate}T${t.deadlineTime || "23:59"}`);
+    const diff = dl - new Date();
+
+    if(diff < 0 && t.status !== 'completed') return '<span class="badge badge-overdue">Overdue</span>';
+    if(diff < 86400000) return '<span class="badge badge-progress">Today</span>';
+    if(diff < 172800000) return '<span class="badge badge-progress">Tomorrow</span>';
+    return `<span style="font-size:.72rem;font-weight:700;color:var(--text3);">${t.deadlineDate}</span>`;
+  }
+
+  function formatLocalDate(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function getCurrentWeekMonday() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = today.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + diffToMonday);
+    return formatLocalDate(monday);
+  }
+
+  async function loadTodayWeeklyPlan() {
+    const container = document.getElementById("todayWeeklyPlanContent");
+    if (!container) return;
+
+    const today = new Date();
+    const todayStr = formatLocalDate(today);
+    const weekKey = getCurrentWeekMonday();
+
+    let tasks = [];
+    let todayPlan = "";
+
+    try {
+      if (window.taskManager && typeof window.taskManager.getAllTasks === "function") {
+        tasks = window.taskManager.getAllTasks() || [];
+      } else {
+        tasks = JSON.parse(localStorage.getItem("smart-study-tasks")) || [];
+      }
+    } catch (e) {
+      tasks = [];
+    }
+
+    // Fetch today's plan from database
+    try {
+      const response = await fetch("http://127.0.0.1:5000/get-weekly-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ week_start_date: weekKey })
+      });
+      const data = await response.json();
+      
+      // Get today's day (Monday, Tuesday, etc.)
+      const dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+      const todayDay = dayNames[today.getDay()];
+      
+      todayPlan = data[todayDay] || "";
+      console.log("📥 Today's Plan from DB:", todayPlan);
+    } catch (e) {
+      console.error("❌ Error fetching today's plan:", e);
+      todayPlan = "";
+    }
+
+    const todayTasks = tasks.filter(task => task.deadlineDate === todayStr && task.status !== "completed");
+
+    let deadlinesHTML = "";
+    let planHTML = "";
+
+    if (todayTasks.length > 0) {
+      deadlinesHTML = `
+        <ul class="today-plan-list">
+          ${todayTasks.map(task => `
+            <li><strong>${task.name}</strong>${task.subject ? ` (${task.subject})` : ""}</li>
+          `).join("")}
+        </ul>
+      `;
+    } else {
+      deadlinesHTML = `<div class="today-empty">No deadlines or submissions for today 🎉</div>`;
+    }
+
+    if (todayPlan.trim()) {
+      planHTML = `<div class="today-custom-note">${todayPlan.replace(/\n/g, "<br>")}</div>`;
+    } else {
+      planHTML = `<div class="today-empty">No study focus written for today yet ✍</div>`;
+    }
+
+    container.innerHTML = `
+      <div class="today-plan-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+        <div class="today-plan-box">
+          <div class="today-plan-heading">📌 Today’s Deadlines / Submissions</div>
+          ${deadlinesHTML}
+        </div>
+
+        <div class="today-plan-box">
+          <div class="today-plan-heading">✍ Today’s Plan</div>
+          ${planHTML}
+        </div>
+      </div>
+    `;
+  }
+
+  async function loadDashboard() {
+    await taskManager.loadTasks();
+
+    const tasks = taskManager.getAllTasks();
+
+    const total = tasks.length,
+          completed = tasks.filter(t => t.status === 'completed').length,
+          pending = total - completed,
+          high = tasks.filter(t => t.priority == 1 && t.status !== 'completed').length,
+          pct = total > 0 ? Math.round(completed / total * 100) : 0;
+
+    document.getElementById('totalTasks').textContent = total;
+    document.getElementById('completedTasks').textContent = completed;
+    document.getElementById('pendingTasks').textContent = pending;
+    document.getElementById('highPriorityTasks').textContent = high;
+    document.getElementById('legDone').textContent = completed;
+    document.getElementById('legPending').textContent = pending;
+    document.getElementById('legHigh').textContent = high;
+    document.getElementById('ringPct').textContent = pct + '%';
+
+    setTimeout(() => {
+      document.getElementById('barTotal').style.width = '100%';
+      document.getElementById('barDone').style.width = (total ? completed / total * 100 : 0) + '%';
+      document.getElementById('barPending').style.width = (total ? pending / total * 100 : 0) + '%';
+      document.getElementById('barHigh').style.width = (total ? high / total * 100 : 0) + '%';
+      document.getElementById('ringFill').style.strokeDashoffset = 326 - (pct / 100 * 326);
+    }, 400);
+
+    const upcoming = tasks
+      .filter(t => t.status !== 'completed')
+      .sort((a, b) => new Date(`${a.deadlineDate}T${a.deadlineTime || "23:59"}`) - new Date(`${b.deadlineDate}T${b.deadlineTime || "23:59"}`))
+      .slice(0, 6);
+
+    document.getElementById('nextCount').textContent = upcoming.length;
+    const nc = document.getElementById('nextUpTasks');
+
+    nc.innerHTML = upcoming.length === 0
+      ? '<div class="empty"><div class="empty-icon">🎯</div><div class="empty-title">No pending tasks</div><div class="empty-sub">Add your first task!</div></div>'
+      : `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px;">
+          ${upcoming.map(t => `
+            <div class="task-card task-card-priority-${pLabel(t.priority).toLowerCase()}"
+                 style="
+                   border-left:4px solid ${t.priority==1?'var(--red)':t.priority==3?'var(--green)':'var(--gold)'};
+                   padding:16px;
+                   border-radius:18px;
+                   background:#fffaf6;
+                   box-shadow:0 8px 18px rgba(0,0,0,0.04);
+                   min-height:170px;
+                   display:flex;
+                   flex-direction:column;
+                   justify-content:space-between;
+                 ">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+                  <div style="font-size:1rem;font-weight:800;color:var(--text);line-height:1.3;">
+                    ${t.name}
+                  </div>
+                  <div>${dlText(t)}</div>
+                </div>
+
+                <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;font-size:.82rem;font-weight:700;color:var(--text3);">
+                  <span>📚 ${t.subject || "General"}</span>
+                  <span>⏱️ ${t.duration || 0}h</span>
+                </div>
+
+                <div style="margin-top:12px;">
+                  <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
+                </div>
+              </div>
+
+              <div class="task-actions" style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+                <button class="btn btn-success btn-sm" onclick="markDone(${t.id})">✅ Done</button>
+                <a href="task.html?edit=${t.id}" class="btn btn-secondary btn-sm">✏️ Edit</a>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+    const done = tasks
+      .filter(t => t.status === 'completed')
+      .sort((a, b) => new Date(b.completedAt || 0) - new Date(a.completedAt || 0))
+      .slice(0, 5);
+
+    document.getElementById('actCount').textContent = done.length;
+    const ac = document.getElementById('recentActivity');
+
+    ac.innerHTML = done.length === 0
+      ? '<div class="empty"><div class="empty-icon">📈</div><div class="empty-title">No activity yet</div></div>'
+      : done.map(t => `
+          <div class="activity-row">
+            <div class="activity-circle">✅</div>
+            <div>
+              <div class="activity-name">${t.name}</div>
+              <div class="activity-time">${t.subject || "General"} · Completed ${t.completedAt ? new Date(t.completedAt).toLocaleDateString() : 'recently'}</div>
+            </div>
+          </div>
+        `).join('');
+
+    await loadTodayWeeklyPlan();
+  }
+
+  window.markDone = async function(id) {
+    await taskManager.markTaskDone(id);
+    showNotif('Task completed!');
+    await loadDashboard();
+  };
+
+  window.deleteTask = async function(id) {
+    if(confirm('Delete?')) {
+      await taskManager.deleteTask(id);
+      await loadDashboard();
+    }
+  };
+
+  function loadWeeklyQuote() {
+    const quotes = {
+      0: "🌿 Rest is also progress. Recharge your mind and begin again with peace.",
+      1: "✨ A strong week starts with one focused step, not a perfect plan.",
+      2: "🌸 Confidence grows when you keep going, even on difficult days.",
+      3: "📚 You do not need to rush. Consistency is more powerful than pressure.",
+      4: "💫 Your effort today is silently building the success you dream about.",
+      5: "🌼 Be proud of how far you have come, even if you still have more to do.",
+      6: "🔥 Finish this week with courage — you are capable of more than you think."
+    };
+
+    const subLines = {
+      0: "Pause without guilt. Begin again with clarity.",
+      1: "One focused action can shape your whole week.",
+      2: "Growth is slow, but it is always happening.",
+      3: "Peaceful study wins over panic study.",
+      4: "Your silent effort is your real strength.",
+      5: "You have already come farther than you think.",
+      6: "End this week with confidence, not fear."
+    };
+
+    const today = new Date().getDay();
+    const quoteText = document.getElementById("weeklyQuoteText");
+    const quoteSub = document.getElementById("weeklyQuoteSub");
+
+    if (quoteText) quoteText.textContent = `“${quotes[today]}”`;
+    if (quoteSub) quoteSub.textContent = subLines[today];
+  }
+
+  document.addEventListener("DOMContentLoaded", async function () {
+    loadWeeklyQuote();
+    await loadDashboard();
+  });
+</script>
+</body>
+</html>

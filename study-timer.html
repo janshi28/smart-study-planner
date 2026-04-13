@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study Timer — Smart Study Planner</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.timer-wrap{background:var(--surface);border:1.5px solid var(--border);border-radius:20px;padding:2rem 1.5rem;text-align:center;box-shadow:var(--shadow);}
+.mode-row{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-bottom:1.75rem;}
+.mode-btn{padding:.38rem .9rem;border-radius:10px;font-family:'Nunito',sans-serif;font-size:.78rem;font-weight:800;border:1.5px solid var(--border2);background:var(--surface);color:var(--text2);cursor:pointer;transition:all .15s;}
+.mode-btn.active{background:linear-gradient(135deg,var(--orange),var(--peach));color:#fff;border-color:transparent;box-shadow:0 3px 12px rgba(255,122,61,.3);}
+.mode-btn:hover:not(.active){border-color:var(--orange);color:var(--orange);}
+.tcircle{width:200px;height:200px;border-radius:50%;background:var(--surface);border:5px solid var(--warm-100,#FFE8D0);display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto 1.25rem;box-shadow:0 6px 24px rgba(255,122,61,.12);}
+.ttime{font-family:'Poppins',sans-serif;font-size:3.2rem;font-weight:800;color:var(--orange,#FF7A3D);letter-spacing:-.03em;line-height:1;}
+.tmode{font-size:.72rem;font-weight:700;color:var(--text3,#A07850);margin-top:.2rem;}
+.ctrl-row{display:flex;gap:.6rem;justify-content:center;margin-top:1rem;flex-wrap:wrap;}
+.stat-row{display:flex;gap:.75rem;justify-content:center;margin-top:1.1rem;flex-wrap:wrap;}
+.stat-chip{background:var(--warm-50,#FFF3E8);border:1.5px solid var(--border,#FFE0C8);border-radius:12px;padding:.4rem .9rem;font-size:.78rem;font-weight:800;color:var(--text2,#6B4C2A);}
+.stat-chip span{color:var(--orange,#FF7A3D);}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">📚</div>
+        <div><div class="brand-name">Smart Study Planner</div></div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+      <a href="index.html"       class="nav-link"><span class="nav-icon">📊</span>Dashboard</a>
+      <a href="task.html"        class="nav-link"><span class="nav-icon">➕</span>Add Task</a>
+      <a href="all-tasks.html"   class="nav-link"><span class="nav-icon">📋</span>All Tasks</a>
+      <a href="search.html"      class="nav-link"><span class="nav-icon">🔍</span>Search</a>
+      <div class="nav-section-label">Tools</div>
+      <a href="study-timer.html" class="nav-link active"><span class="nav-icon">⏱️</span>Study Timer</a>
+      <a href="weekly-plan.html" class="nav-link"><span class="nav-icon">📅</span>Weekly Plan</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-av">S</div>
+        <div><div class="user-name">Smart Study Planner</div><div class="user-role">Student</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header anim d1">
+      <div class="page-title-wrap">
+        <div class="page-eyebrow">Focus</div>
+        <div class="page-title">⏱️ Study Timer</div>
+        <div class="page-sub">stay focused, take breaks</div>
+      </div>
+    </div>
+
+    <div class="two-col anim d2" style="grid-template-columns:1fr 260px;gap:1.2rem;">
+
+      <!-- TIMER -->
+      <div class="timer-wrap">
+        <div class="mode-row">
+          <button class="mode-btn active" data-mins="25" data-mode="Focus">🍅 Pomodoro (25m)</button>
+          <button class="mode-btn" data-mins="5"  data-mode="Short Break">☕ Short Break (5m)</button>
+          <button class="mode-btn" data-mins="15" data-mode="Long Break">🌿 Long Break (15m)</button>
+        </div>
+
+        <div class="tcircle">
+          <div class="ttime" id="tDisp">25:00</div>
+          <div class="tmode" id="tMode">Focus Session</div>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-chip">🎯 Sessions: <span id="sSess">0</span></div>
+          <div class="stat-chip">⏱️ Focus: <span id="sMin">0</span>m</div>
+        </div>
+
+        <div class="ctrl-row">
+          <button id="bStart" class="btn btn-primary">▶ Start</button>
+          <button id="bPause" class="btn btn-secondary" disabled>⏸ Pause</button>
+          <button id="bReset" class="btn btn-secondary">↺ Reset</button>
+        </div>
+      </div>
+
+      <!-- SIDEBAR CARDS -->
+      <div style="display:flex;flex-direction:column;gap:1rem;">
+        <div class="card">
+          <div class="card-head"><div class="card-title">💡 Pomodoro Tips</div></div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:.6rem;">
+            <div style="font-size:.78rem;font-weight:600;color:var(--text2);padding:.5rem .7rem;background:var(--warm-50,#FFF3E8);border-radius:9px;border-left:3px solid var(--orange);">Work 25 min without distractions</div>
+            <div style="font-size:.78rem;font-weight:600;color:var(--text2);padding:.5rem .7rem;background:var(--warm-50,#FFF3E8);border-radius:9px;border-left:3px solid var(--teal,#2EC4B6);">Take a 5-min break after each session</div>
+            <div style="font-size:.78rem;font-weight:600;color:var(--text2);padding:.5rem .7rem;background:var(--warm-50,#FFF3E8);border-radius:9px;border-left:3px solid var(--gold,#FFB830);">After 4 sessions, take 15-min break</div>
+            <div style="font-size:.78rem;font-weight:600;color:var(--text2);padding:.5rem .7rem;background:var(--warm-50,#FFF3E8);border-radius:9px;border-left:3px solid var(--purple,#845EF7);">Close social media while studying</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div class="card-title">📊 Today's Stats</div></div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:.55rem;">
+            <div style="display:flex;justify-content:space-between;font-size:.8rem;font-weight:700;">
+              <span style="color:var(--text3);">🍅 Sessions</span>
+              <span id="statS" style="color:var(--orange);">0</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:.8rem;font-weight:700;">
+              <span style="color:var(--text3);">⏱️ Focus Time</span>
+              <span id="statM" style="color:var(--teal,#2EC4B6);">0 min</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:.8rem;font-weight:700;">
+              <span style="color:var(--text3);">🎯 Daily Goal</span>
+              <span style="color:var(--green,#40C057);">4 sessions</span>
+            </div>
+            <div style="height:6px;background:var(--warm-100,#FFE8D0);border-radius:4px;overflow:hidden;margin-top:.2rem;">
+              <div id="goalBar" style="height:100%;background:linear-gradient(90deg,var(--orange,#FF7A3D),var(--gold,#FFB830));border-radius:4px;width:0%;transition:width .5s;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Custom time -->
+        <div class="card">
+          <div class="card-head"><div class="card-title">⚙️ Custom Timer</div></div>
+          <div class="card-body" style="display:flex;align-items:center;gap:.5rem;">
+            <input id="customMins" type="number" min="1" max="120" value="30"
+              style="width:70px;padding:.4rem .6rem;border:1.5px solid var(--border2);border-radius:9px;font-size:.82rem;font-weight:700;color:var(--text);font-family:'Nunito',sans-serif;outline:none;">
+            <span style="font-size:.78rem;color:var(--text3);font-weight:600;">minutes</span>
+            <button id="bCustom" class="btn btn-secondary btn-sm">Set</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<!-- 🔔 Alarm sound -->
+<audio id="alarmSound" preload="auto">
+  <source src="alarm.mp3" type="audio/mpeg">
+</audio>
+
+<script src="script.js"></script>
+<script>
+// Notification
+function showNotif(msg, type) {
+  var el = document.getElementById('notif');
+  el.textContent = (type === 'error' ? '❌ ' : '✅ ') + msg;
+  el.className = 'notif notif-' + (type || 'success') + ' show';
+  setTimeout(function() { el.classList.remove('show'); }, 3000);
+}
+
+// 🔊 Play alarm
+function playAlarm() {
+  var alarm = document.getElementById('alarmSound');
+  if (!alarm) return;
+  alarm.currentTime = 0;
+  alarm.play().catch(function(err) {
+    console.log("Alarm sound error:", err);
+  });
+}
+
+// State
+var SK = 'ssp-timer-stats';
+var stats = JSON.parse(localStorage.getItem(SK) || '{"sessions":0,"minutes":0}');
+var totalSecs = 25 * 60;
+var remaining = totalSecs;
+var iv = null;
+var running = false;
+var currentMode = 'Focus';
+
+// Display
+function showTime() {
+  var m = Math.floor(remaining / 60);
+  var s = remaining % 60;
+  document.getElementById('tDisp').textContent =
+    String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+}
+
+function showStats() {
+  document.getElementById('sSess').textContent  = stats.sessions;
+  document.getElementById('sMin').textContent   = stats.minutes;
+  document.getElementById('statS').textContent  = stats.sessions;
+  document.getElementById('statM').textContent  = stats.minutes + ' min';
+  document.getElementById('goalBar').style.width = Math.min(stats.sessions / 4 * 100, 100) + '%';
+}
+
+// Mode buttons
+document.querySelectorAll('.mode-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    if (running) return;
+    document.querySelectorAll('.mode-btn').forEach(function(b) { b.classList.remove('active'); });
+    this.classList.add('active');
+    currentMode = this.dataset.mode;
+    totalSecs   = parseInt(this.dataset.mins) * 60;
+    remaining   = totalSecs;
+    document.getElementById('tMode').textContent = currentMode + ' Session';
+    showTime();
+  });
+});
+
+// Custom timer
+document.getElementById('bCustom').addEventListener('click', function() {
+  if (running) return;
+  var mins = parseInt(document.getElementById('customMins').value) || 25;
+  if (mins < 1) mins = 1;
+  if (mins > 120) mins = 120;
+  currentMode = 'Custom';
+  totalSecs   = mins * 60;
+  remaining   = totalSecs;
+  document.getElementById('tMode').textContent = 'Custom Session';
+  document.querySelectorAll('.mode-btn').forEach(function(b) { b.classList.remove('active'); });
+  showTime();
+  showNotif('Timer set to ' + mins + ' minutes!');
+});
+
+// 🔊 Test sound
+document.getElementById('bTest').addEventListener('click', function() {
+  playAlarm();
+  showNotif('Testing alarm sound...');
+});
+
+// Start
+document.getElementById('bStart').addEventListener('click', function() {
+  // 🔓 unlock audio on user click
+  var alarm = document.getElementById("alarmSound");
+  if (alarm) {
+    alarm.play().then(function() {
+      alarm.pause();
+      alarm.currentTime = 0;
+    }).catch(function(){});
+  }
+
+  if (running) return;
+  running = true;
+  this.disabled = true;
+  document.getElementById('bPause').disabled = false;
+
+  iv = setInterval(function() {
+    remaining--;
+    showTime();
+
+    if (remaining <= 0) {
+      clearInterval(iv);
+      running = false;
+      document.getElementById('bStart').disabled = false;
+      document.getElementById('bPause').disabled = true;
+
+      if (currentMode === 'Focus' || currentMode === 'Custom') {
+        stats.sessions++;
+        stats.minutes += Math.floor(totalSecs / 60);
+        localStorage.setItem(SK, JSON.stringify(stats));
+        showStats();
+      }
+
+      remaining = totalSecs;
+      showTime();
+
+      playAlarm();
+
+      showNotif(
+        (currentMode === 'Focus' || currentMode === 'Custom')
+          ? '🎉 Session complete! Take a break.'
+          : '✅ Break over! Time to focus.'
+      );
+    }
+  }, 1000);
+});
+
+// Pause
+document.getElementById('bPause').addEventListener('click', function() {
+  clearInterval(iv);
+  running = false;
+  document.getElementById('bStart').disabled = false;
+  this.disabled = true;
+});
+
+// Reset
+document.getElementById('bReset').addEventListener('click', function() {
+  clearInterval(iv);
+  running = false;
+  remaining = totalSecs;
+  document.getElementById('bStart').disabled = false;
+  document.getElementById('bPause').disabled = true;
+  showTime();
+});
+
+showTime();
+showStats();
+</script>
+</body>
+</html>

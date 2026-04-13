@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Add Task — Smart Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">📚</div>
+        <div><div class="brand-name">Smart Study Planner</div></div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+      <a href="index.html"       class="nav-link "><span class="nav-icon">📊</span>Dashboard</a>
+      <a href="task.html"        class="nav-link active"><span class="nav-icon">➕</span>Add Task</a>
+      <a href="all-tasks.html"   class="nav-link "><span class="nav-icon">📋</span>All Tasks</a>
+      <a href="search.html"      class="nav-link "><span class="nav-icon">🔍</span>Search</a>
+      <div class="nav-section-label">Tools</div>
+      <a href="study-timer.html" class="nav-link "><span class="nav-icon">⏱️</span>Study Timer</a>
+      <a href="weekly-plan.html" class="nav-link "><span class="nav-icon">📅</span>Weekly Plan</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-av">S</div>
+        <div><div class="user-name">Smart Study Planner</div><div class="user-role">Student</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header anim d1">
+      <div class="page-title-wrap">
+        <div class="page-eyebrow">Tasks</div>
+        <div class="page-title" id="formPageTitle">➕ Add New Task</div>
+        <div class="page-sub">Fill in the details below to create your task</div>
+      </div>
+      <a href="index.html" class="btn btn-secondary">← Back</a>
+    </div>
+
+    <div class="two-col anim d2" style="grid-template-columns:1fr 280px;">
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">Task Details</div><div class="card-sub">All fields marked * are required</div></div>
+        </div>
+        <div class="card-body">
+          <form id="taskForm">
+            <input type="hidden" id="taskId">
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="taskName">Task Name <span class="required">*</span></label>
+                <input type="text" id="taskName" class="form-input" placeholder="e.g. DBMS Assignment" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="taskSubject">Subject <span class="required">*</span></label>
+                <input type="text" id="taskSubject" class="form-input" placeholder="e.g. DBMS" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="taskPriority">Priority <span class="required">*</span></label>
+                <select id="taskPriority" class="form-select" required>
+                  <option value="">Select priority</option>
+                  <option value="1">🔴 High</option>
+                  <option value="2">🟡 Medium</option>
+                  <option value="3">🟢 Low</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="taskStatus">Status <span class="required">*</span></label>
+                <select id="taskStatus" class="form-select" required>
+                  <option value="todo">To Do</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="taskDate">Deadline Date <span class="required">*</span></label>
+                <input type="date" id="taskDate" class="form-input" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="taskTime">Deadline Time <span class="required">*</span></label>
+                <input type="time" id="taskTime" class="form-input" required>
+              </div>
+
+              <!-- ✅ Added Phone Number Field -->
+              <div class="form-group">
+                <label class="form-label" for="taskPhone">Phone Number <span class="required">*</span></label>
+                <input type="tel" id="taskPhone" class="form-input" placeholder="+91XXXXXXXXXX" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="taskDuration">Study Duration (hours) <span class="required">*</span></label>
+                <input type="number" id="taskDuration" class="form-input" min="0.25" step="0.25" value="1" required>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+              <label class="form-label" for="taskNotes">Notes (Optional)</label>
+              <textarea id="taskNotes" class="form-textarea" placeholder="Any extra details..."></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="submitBtn">➕ Add Task</button>
+              <button type="button" class="btn btn-secondary" id="btnClear">🗑️ Clear</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Recent tasks preview -->
+      <div class="card">
+        <div class="card-head"><div class="card-title">📋 Recent Tasks</div></div>
+        <div class="card-body" id="recentTasksPreview">
+          <div class="empty"><div class="empty-icon">📝</div><div class="empty-title">No tasks yet</div></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script src="script.js"></script>
+<script>
+  function showNotif(msg,type='success'){
+    const el=document.getElementById('notif');
+    el.textContent=(type==='success'?'✅ ':'❌ ')+msg;
+    el.className=`notif notif-${type} show`;
+    setTimeout(()=>el.classList.remove('show'),3000);
+  }
+
+  function pLabel(p){return p==1?'High':p==3?'Low':'Medium';}
+  function pClass(p){return p==1?'badge-high':p==3?'badge-low':'badge-medium';}
+
+  const today=new Date().toISOString().split('T')[0];
+  document.getElementById('taskDate').setAttribute('min',today);
+
+  let isSubmitting = false;
+
+  async function loadRecent(){
+    await taskManager.loadTasks();
+
+    const tasks=taskManager.getAllTasks()
+      .sort((a,b)=>Number(b.id)-Number(a.id))
+      .slice(0,5);
+
+    const el=document.getElementById('recentTasksPreview');
+
+    el.innerHTML=tasks.length===0
+      ? '<div class="empty"><div class="empty-icon">📝</div><div class="empty-title">No tasks yet</div></div>'
+      : tasks.map(t=>`
+        <div style="padding:.6rem 0;border-bottom:1.5px solid var(--border);display:flex;align-items:center;gap:.5rem;font-size:.8rem;">
+          <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
+          <span style="font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.name}</span>
+        </div>
+      `).join('') + '<div style="margin-top:.75rem;"><a href="all-tasks.html" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;">View All Tasks →</a></div>';
+  }
+
+  // ✅ Edit mode from backend-loaded tasks
+  async function loadEditTask(){
+    const params=new URLSearchParams(window.location.search);
+    const editId=params.get('edit');
+    if(!editId) return;
+
+    await taskManager.loadTasks();
+    const t=taskManager.getAllTasks().find(x=>String(x.id)===String(editId));
+
+    if(t){
+      document.getElementById('taskId').value=t.id;
+      document.getElementById('taskName').value=t.name || '';
+      document.getElementById('taskSubject').value=t.subject || '';
+      document.getElementById('taskPriority').value=t.priority || '';
+      document.getElementById('taskStatus').value=t.status || 'todo';
+      document.getElementById('taskDuration').value=t.duration || 1;
+      document.getElementById('taskDate').value=t.deadlineDate || '';
+      document.getElementById('taskTime').value=t.deadlineTime ? String(t.deadlineTime).slice(0,5) : '';
+      document.getElementById('taskPhone').value=t.phoneNumber || '';
+      document.getElementById('taskNotes').value=t.notes || '';
+      document.getElementById('submitBtn').textContent='💾 Update Task';
+      document.getElementById('formPageTitle').textContent='✏️ Edit Task';
+    }
+  }
+
+  document.getElementById('taskForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+
+    if(isSubmitting) return;
+    isSubmitting = true;
+
+    const taskId=document.getElementById('taskId').value;
+
+    const data={
+      name:document.getElementById('taskName').value.trim(),
+      subject:document.getElementById('taskSubject').value.trim(),
+      priority:parseInt(document.getElementById('taskPriority').value),
+      status:document.getElementById('taskStatus').value,
+      duration:parseFloat(document.getElementById('taskDuration').value),
+      deadlineDate:document.getElementById('taskDate').value,
+      deadlineTime:document.getElementById('taskTime').value.length === 5
+        ? document.getElementById('taskTime').value + ":00"
+        : document.getElementById('taskTime').value,
+      notes:document.getElementById('taskNotes').value.trim(),
+      phoneNumber:document.getElementById('taskPhone').value.trim()
+    };
+
+    try {
+      let result;
+
+      if(taskId){
+        result = await taskManager.updateTask(parseInt(taskId), data);
+        if(!result) throw new Error("Update failed");
+        showNotif('Task updated!');
+        setTimeout(() => window.location.href = "all-tasks.html", 700);
+      } else {
+        result = await taskManager.addTask(data);
+        if(!result) throw new Error("Add failed");
+        showNotif('Task added!');
+        this.reset();
+        document.getElementById('taskId').value='';
+        document.getElementById('taskStatus').value='todo';
+        await loadRecent();
+      }
+
+    } catch(err) {
+      console.error(err);
+      showNotif('Error saving task','error');
+    } finally {
+      isSubmitting = false;
+    }
+  });
+
+  document.getElementById('btnClear').addEventListener('click',function(){
+    if(confirm('Clear form?')){
+      document.getElementById('taskForm').reset();
+      document.getElementById('taskId').value='';
+      document.getElementById('taskStatus').value='todo';
+      document.getElementById('submitBtn').textContent='➕ Add Task';
+      document.getElementById('formPageTitle').textContent='➕ Add New Task';
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", async function(){
+    await loadEditTask();
+    await loadRecent();
+  });
+</script>
+</body>
+</html>
