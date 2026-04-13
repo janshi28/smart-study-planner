@@ -17,8 +17,6 @@ Install requirements:
 pip install -r requirements.txt
 Run the application:
 python app.py
-Open browser:
-http://127.0.0.1:5000/
 
 **⚠️ Note**
 .env file is not included for security reasons.
