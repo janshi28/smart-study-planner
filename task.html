@@ -23,6 +23,7 @@
       <div class="nav-section-label">Tools</div>
       <a href="study-timer.html" class="nav-link "><span class="nav-icon">⏱️</span>Study Timer</a>
       <a href="weekly-plan.html" class="nav-link "><span class="nav-icon">📅</span>Weekly Plan</a>
+      <a href="study-schedule.html" class="nav-link"><span class="nav-icon">🗓️</span>Study Schedule</a>
     </nav>
     <div class="sidebar-footer">
       <div class="user-card">
@@ -129,129 +130,266 @@
 
 <div class="notif" id="notif"></div>
 
-<script src="script.js"></script>
+<script src="auth.js"></script>
 <script>
-  function showNotif(msg,type='success'){
-    const el=document.getElementById('notif');
-    el.textContent=(type==='success'?'✅ ':'❌ ')+msg;
-    el.className=`notif notif-${type} show`;
-    setTimeout(()=>el.classList.remove('show'),3000);
+const API_BASE = "";
+
+// ===================================
+// NOTIFICATIONS
+// ===================================
+
+function showNotification(msg, type = "success") {
+  const el = document.getElementById("notif");
+  el.textContent = msg;
+  el.className = `notif notif-${type} show`;
+  setTimeout(() => el.classList.remove("show"), 3000);
+}
+
+// ===================================
+// TASK FORM - Add/Edit Functionality
+// ===================================
+
+/**
+ * Get task ID from URL (for edit mode)
+ */
+function getEditId() {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("edit");
+}
+
+/**
+ * Load task data for editing
+ */
+async function loadTaskForEdit() {
+  const id = getEditId();
+  if (!id) {
+    // Add mode
+    updatePageTitle(false);
+    await renderRecentTasks();
+    return;
   }
 
-  function pLabel(p){return p==1?'High':p==3?'Low':'Medium';}
-  function pClass(p){return p==1?'badge-high':p==3?'badge-low':'badge-medium';}
-
-  const today=new Date().toISOString().split('T')[0];
-  document.getElementById('taskDate').setAttribute('min',today);
-
-  let isSubmitting = false;
-
-  async function loadRecent(){
-    await taskManager.loadTasks();
-
-    const tasks=taskManager.getAllTasks()
-      .sort((a,b)=>Number(b.id)-Number(a.id))
-      .slice(0,5);
-
-    const el=document.getElementById('recentTasksPreview');
-
-    el.innerHTML=tasks.length===0
-      ? '<div class="empty"><div class="empty-icon">📝</div><div class="empty-title">No tasks yet</div></div>'
-      : tasks.map(t=>`
-        <div style="padding:.6rem 0;border-bottom:1.5px solid var(--border);display:flex;align-items:center;gap:.5rem;font-size:.8rem;">
-          <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
-          <span style="font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.name}</span>
-        </div>
-      `).join('') + '<div style="margin-top:.75rem;"><a href="all-tasks.html" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;">View All Tasks →</a></div>';
-  }
-
-  // ✅ Edit mode from backend-loaded tasks
-  async function loadEditTask(){
-    const params=new URLSearchParams(window.location.search);
-    const editId=params.get('edit');
-    if(!editId) return;
-
-    await taskManager.loadTasks();
-    const t=taskManager.getAllTasks().find(x=>String(x.id)===String(editId));
-
-    if(t){
-      document.getElementById('taskId').value=t.id;
-      document.getElementById('taskName').value=t.name || '';
-      document.getElementById('taskSubject').value=t.subject || '';
-      document.getElementById('taskPriority').value=t.priority || '';
-      document.getElementById('taskStatus').value=t.status || 'todo';
-      document.getElementById('taskDuration').value=t.duration || 1;
-      document.getElementById('taskDate').value=t.deadlineDate || '';
-      document.getElementById('taskTime').value=t.deadlineTime ? String(t.deadlineTime).slice(0,5) : '';
-      document.getElementById('taskPhone').value=t.phoneNumber || '';
-      document.getElementById('taskNotes').value=t.notes || '';
-      document.getElementById('submitBtn').textContent='💾 Update Task';
-      document.getElementById('formPageTitle').textContent='✏️ Edit Task';
+  // Edit mode
+  try {
+    const response = await fetch(`${API_BASE}/tasks`);
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || "Error loading task");
     }
+    const tasks = await response.json();
+    const task = tasks.find(t => t.id === parseInt(id));
+
+    if (!task) {
+      showNotification("❌ Task not found", "error");
+      setTimeout(() => {
+        window.location.href = "all-tasks.html";
+      }, 1500);
+      return;
+    }
+
+    updatePageTitle(true);
+    populateFormWithTask(task);
+    await renderRecentTasks();
+  } catch (err) {
+    showNotification("❌ Error loading task: " + err.message, "error");
+  }
+}
+
+/**
+ * Update page title based on mode
+ */
+function updatePageTitle(isEdit) {
+  const title = document.getElementById("formPageTitle");
+  const submit = document.getElementById("submitBtn");
+
+  if (isEdit) {
+    title.textContent = "✏️ Edit Task";
+    submit.textContent = "💾 Update Task";
+  } else {
+    title.textContent = "➕ Add New Task";
+    submit.textContent = "➕ Add Task";
+  }
+}
+
+/**
+ * Populate form with task data
+ */
+function populateFormWithTask(task) {
+  document.getElementById("taskId").value = task.id;
+  document.getElementById("taskName").value = task.name || "";
+  document.getElementById("taskSubject").value = task.subject || "";
+  document.getElementById("taskPriority").value = task.priority || "2";
+  document.getElementById("taskStatus").value = task.status || "todo";
+  document.getElementById("taskDate").value = task.deadline_date || "";
+  document.getElementById("taskTime").value = task.deadline_time || "";
+  document.getElementById("taskPhone").value = task.phone_number || "";
+  document.getElementById("taskDuration").value = task.duration || "1";
+  document.getElementById("taskNotes").value = task.notes || "";
+}
+
+/**
+ * Get form data
+ */
+function getFormData() {
+  return {
+    name: document.getElementById("taskName").value,
+    subject: document.getElementById("taskSubject").value,
+    priority: document.getElementById("taskPriority").value,
+    status: document.getElementById("taskStatus").value,
+    deadline_date: document.getElementById("taskDate").value,
+    deadline_time: document.getElementById("taskTime").value,
+    phone_number: document.getElementById("taskPhone").value,
+    duration: document.getElementById("taskDuration").value,
+    notes: document.getElementById("taskNotes").value
+  };
+}
+
+/**
+ * Validate form data
+ */
+function validateForm(data) {
+  if (!data.name.trim()) {
+    showNotification("❌ Task name is required", "error");
+    return false;
+  }
+  if (!data.subject.trim()) {
+    showNotification("❌ Subject is required", "error");
+    return false;
+  }
+  if (!data.priority) {
+    showNotification("❌ Priority is required", "error");
+    return false;
+  }
+  if (!data.deadline_date) {
+    showNotification("❌ Deadline date is required", "error");
+    return false;
+  }
+  if (!data.deadline_time) {
+    showNotification("❌ Deadline time is required", "error");
+    return false;
+  }
+  if (!data.phone_number.trim()) {
+    showNotification("❌ Phone number is required", "error");
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Handle form submission (Add or Update)
+ */
+async function handleFormSubmit(e) {
+  e.preventDefault();
+
+  const id = getEditId();
+  const data = getFormData();
+
+  if (!validateForm(data)) {
+    return;
   }
 
-  document.getElementById('taskForm').addEventListener('submit', async function(e){
-    e.preventDefault();
+  try {
+    if (id) {
+      // Update existing task
+      const response = await fetch(`${API_BASE}/update-task/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
 
-    if(isSubmitting) return;
-    isSubmitting = true;
-
-    const taskId=document.getElementById('taskId').value;
-
-    const data={
-      name:document.getElementById('taskName').value.trim(),
-      subject:document.getElementById('taskSubject').value.trim(),
-      priority:parseInt(document.getElementById('taskPriority').value),
-      status:document.getElementById('taskStatus').value,
-      duration:parseFloat(document.getElementById('taskDuration').value),
-      deadlineDate:document.getElementById('taskDate').value,
-      deadlineTime:document.getElementById('taskTime').value.length === 5
-        ? document.getElementById('taskTime').value + ":00"
-        : document.getElementById('taskTime').value,
-      notes:document.getElementById('taskNotes').value.trim(),
-      phoneNumber:document.getElementById('taskPhone').value.trim()
-    };
-
-    try {
-      let result;
-
-      if(taskId){
-        result = await taskManager.updateTask(parseInt(taskId), data);
-        if(!result) throw new Error("Update failed");
-        showNotif('Task updated!');
-        setTimeout(() => window.location.href = "all-tasks.html", 700);
+      if (response.ok) {
+        showNotification("✅ Task updated successfully!", "success");
       } else {
-        result = await taskManager.addTask(data);
-        if(!result) throw new Error("Add failed");
-        showNotif('Task added!');
-        this.reset();
-        document.getElementById('taskId').value='';
-        document.getElementById('taskStatus').value='todo';
-        await loadRecent();
+        const error = await response.json().catch(() => ({}));
+        showNotification(error.error || "❌ Error updating task", "error");
+        return;
       }
+    } else {
+      // Add new task
+      const response = await fetch(`${API_BASE}/add-task`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
 
-    } catch(err) {
-      console.error(err);
-      showNotif('Error saving task','error');
-    } finally {
-      isSubmitting = false;
+      if (response.ok) {
+        showNotification("✅ Task added successfully!", "success");
+      } else {
+        const error = await response.json().catch(() => ({}));
+        showNotification(error.error || "❌ Error adding task", "error");
+        return;
+      }
     }
-  });
 
-  document.getElementById('btnClear').addEventListener('click',function(){
-    if(confirm('Clear form?')){
-      document.getElementById('taskForm').reset();
-      document.getElementById('taskId').value='';
-      document.getElementById('taskStatus').value='todo';
-      document.getElementById('submitBtn').textContent='➕ Add Task';
-      document.getElementById('formPageTitle').textContent='➕ Add New Task';
+    // Redirect after 1.5 seconds
+    setTimeout(() => {
+      window.location.href = "all-tasks.html";
+    }, 1500);
+  } catch (err) {
+    showNotification("❌ Error saving task: " + err.message, "error");
+  }
+}
+
+/**
+ * Clear form
+ */
+function clearForm() {
+  document.getElementById("taskForm").reset();
+  document.getElementById("taskId").value = "";
+}
+
+/**
+ * Render recent tasks preview
+ */
+async function renderRecentTasks() {
+  const container = document.getElementById("recentTasksPreview");
+  
+  try {
+    const response = await fetch(`${API_BASE}/tasks`);
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || "Failed to load tasks");
     }
-  });
+    const tasks = await response.json();
+    const recent = tasks.slice(0, 5);
 
-  document.addEventListener("DOMContentLoaded", async function(){
-    await loadEditTask();
-    await loadRecent();
-  });
+    if (recent.length === 0) {
+      container.innerHTML = `
+        <div class="empty">
+          <div class="empty-icon">📝</div>
+          <div class="empty-title">No tasks yet</div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = recent.map(task => `
+      <div style="padding:10px;border-bottom:1px solid var(--border);cursor:pointer;" title="Click to edit">
+        <div style="font-weight:700;font-size:0.9rem;color:var(--text);">${escapeHtml(task.name)}</div>
+        <div style="font-size:0.75rem;color:var(--text3);margin-top:4px;">
+          ${escapeHtml(task.subject)} • ${escapeHtml(task.deadline_date)}
+        </div>
+      </div>
+    `).join("");
+  } catch (err) {
+    console.error("Error loading recent tasks:", err);
+  }
+}
+
+// ===================================
+// EVENT LISTENERS
+// ===================================
+
+document.addEventListener("DOMContentLoaded", async function() {
+  // Load task if in edit mode, or initialize add mode
+  await loadTaskForEdit();
+
+  // Form submit
+  document.getElementById("taskForm").addEventListener("submit", handleFormSubmit);
+
+  // Clear button
+  document.getElementById("btnClear").addEventListener("click", clearForm);
+});
 </script>
 </body>
 </html>

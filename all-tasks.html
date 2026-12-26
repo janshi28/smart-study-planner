@@ -23,6 +23,7 @@
       <div class="nav-section-label">Tools</div>
       <a href="study-timer.html" class="nav-link "><span class="nav-icon">⏱️</span>Study Timer</a>
       <a href="weekly-plan.html" class="nav-link "><span class="nav-icon">📅</span>Weekly Plan</a>
+      <a href="study-schedule.html" class="nav-link"><span class="nav-icon">🗓️</span>Study Schedule</a>
     </nav>
     <div class="sidebar-footer">
       <div class="user-card">
@@ -45,7 +46,7 @@
     <!-- Sort controls -->
     <div class="card anim d2" style="margin-bottom:1.2rem;">
       <div class="card-head">
-        <div><div class="card-title">⚡ Sort Algorithm</div><div class="card-sub">Using Bubble Sort — O(n²) — sorts by date &amp; priority</div></div>
+        <div><div class="card-title">⚡ Sort Algorithm</div></div>
         <div style="display:flex;gap:.5rem;align-items:center;">
           <span id="taskCount" style="font-size:.72rem;font-weight:800;color:var(--text3);">0 tasks</span>
           <button id="btnSort" class="btn btn-primary btn-sm">🔄 Sort Tasks</button>
@@ -61,7 +62,10 @@
 </div>
 <div class="notif" id="notif"></div>
 <script src="script.js"></script>
+<script src="auth.js"></script>
 <script>
+  const API_BASE = "";
+
   function showNotif(msg,type='success'){
     const el=document.getElementById('notif');
     el.textContent=(type==='success'?'✅ ':'❌ ')+msg;
@@ -78,25 +82,25 @@
   let currentTasks=[];
 
   function taskCard(t){
-    const dl=new Date(`${t.deadlineDate}T${t.deadlineTime || "23:59"}`);
+    const dl=new Date(`${t.deadline_date}T${t.deadline_time || "23:59"}`);
     const overdue=dl<new Date()&&t.status!=='completed';
 
     return `<div class="task-card" style="border-left:4px solid ${borderColor(t.priority)};">
       <div class="task-card-head">
-        <span class="task-card-name">${t.name}</span>
+        <span class="task-card-name">${escapeHtml(t.name)}</span>
         <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
       </div>
 
       <div class="task-meta">
-        <span>📚 ${t.subject || "General"}</span>
+        <span>📚 ${escapeHtml(t.subject || "General")}</span>
         <span>⏱️ ${t.duration || 0}h</span>
         <span class="${overdue?'badge badge-overdue':''}">
-          📅 ${t.deadlineDate}${overdue?' (Overdue)':''}
+          📅 ${escapeHtml(t.deadline_date)}${overdue?' (Overdue)':''}
         </span>
         <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
       </div>
 
-      ${t.notes?`<div style="font-size:.75rem;color:var(--text3);margin-bottom:.6rem;padding:.4rem .6rem;background:var(--warm-50);border-radius:8px;">${t.notes}</div>`:''}
+      ${t.notes?`<div style="font-size:.75rem;color:var(--text3);margin-bottom:.6rem;padding:.4rem .6rem;background:var(--warm-50);border-radius:8px;">${escapeHtml(t.notes)}</div>`:''}
 
       <div class="task-actions">
         ${t.status!=='completed'?`<button class="btn btn-success btn-sm" onclick="markDone(${t.id})">✅ Done</button>`:''}
@@ -120,8 +124,18 @@
   }
 
   async function loadTasks() {
-    await taskManager.loadTasks();   // 🔥 load from MySQL backend
-    renderTasks(taskManager.getAllTasks());
+    try {
+      const response = await fetch(`${API_BASE}/tasks`);
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "Failed to load tasks");
+      }
+      const tasks = await response.json();
+      renderTasks(tasks || []);
+    } catch(e) {
+      console.error("Error loading tasks:", e);
+      showNotif("Failed to load tasks", "error");
+    }
   }
 
   let sorting=false;
@@ -133,15 +147,15 @@
 
     const info=document.getElementById('sortInfo');
     info.style.display='block';
-    info.innerHTML='<span style="font-weight:700;color:var(--orange);">🔄 Bubble Sort running — comparing date &amp; priority…</span>';
+    info.innerHTML='<span style="font-weight:700;color:var(--orange);">🔄 Sorting tasks…</span>';
 
     const arr=[...currentTasks];
     const n=arr.length;
 
     for(let i=0;i<n-1;i++){
       for(let j=0;j<n-i-1;j++){
-        const da=new Date(`${arr[j].deadlineDate}T${arr[j].deadlineTime || "23:59"}`);
-        const db=new Date(`${arr[j+1].deadlineDate}T${arr[j+1].deadlineTime || "23:59"}`);
+        const da=new Date(`${arr[j].deadline_date}T${arr[j].deadline_time || "23:59"}`);
+        const db=new Date(`${arr[j+1].deadline_date}T${arr[j+1].deadline_time || "23:59"}`);
 
         if(da>db || (da.getTime()===db.getTime() && parseInt(arr[j].priority)>parseInt(arr[j+1].priority))){
           [arr[j],arr[j+1]]=[arr[j+1],arr[j]];
@@ -160,16 +174,29 @@
   });
 
   window.markDone = async function(id){
-    await taskManager.markTaskDone(id);   // 🔥 updates MySQL
-    showNotif('Task completed!');
-    await loadTasks();
+    try {
+      const response = await fetch(`${API_BASE}/mark-done/${id}`, {method: "PUT"});
+      const result = await response.json();
+      if(response.ok) {
+        showNotif('Task completed!');
+        await loadTasks();
+      }
+    } catch(e) {
+      showNotif('Error updating task', 'error');
+    }
   };
 
   window.deleteTaskFromUI = async function(id){
     if(confirm('Delete this task?')){
-      await taskManager.deleteTask(id);   // 🔥 deletes from MySQL
-      showNotif('Task deleted.','error');
-      await loadTasks();
+      try {
+        const response = await fetch(`${API_BASE}/delete-task/${id}`, {method: "DELETE"});
+        if(response.ok) {
+          showNotif('Task deleted.','error');
+          await loadTasks();
+        }
+      } catch(e) {
+        showNotif('Error deleting task', 'error');
+      }
     }
   };
 

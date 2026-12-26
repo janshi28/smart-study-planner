@@ -37,6 +37,7 @@
       <div class="nav-section-label">Tools</div>
       <a href="study-timer.html" class="nav-link active"><span class="nav-icon">⏱️</span>Study Timer</a>
       <a href="weekly-plan.html" class="nav-link"><span class="nav-icon">📅</span>Weekly Plan</a>
+      <a href="study-schedule.html" class="nav-link"><span class="nav-icon">🗓️</span>Study Schedule</a>
     </nav>
     <div class="sidebar-footer">
       <div class="user-card">
@@ -138,8 +139,8 @@
 </audio>
 
 <script src="script.js"></script>
+<script src="auth.js"></script>
 <script>
-// Notification
 function showNotif(msg, type) {
   var el = document.getElementById('notif');
   el.textContent = (type === 'error' ? '❌ ' : '✅ ') + msg;
@@ -147,7 +148,6 @@ function showNotif(msg, type) {
   setTimeout(function() { el.classList.remove('show'); }, 3000);
 }
 
-// 🔊 Play alarm
 function playAlarm() {
   var alarm = document.getElementById('alarmSound');
   if (!alarm) return;
@@ -157,16 +157,19 @@ function playAlarm() {
   });
 }
 
-// State
 var SK = 'ssp-timer-stats';
-var stats = JSON.parse(localStorage.getItem(SK) || '{"sessions":0,"minutes":0}');
+var SETTINGS_SK = 'ssp-timer-settings';
+var stats = {"sessions":0,"minutes":0};
+var timerSettings = {"mode":"Focus","minutes":25,"customMinutes":30};
+try { stats = JSON.parse(localStorage.getItem(SK)) || stats; } catch (e) {}
+try { timerSettings = JSON.parse(localStorage.getItem(SETTINGS_SK)) || timerSettings; } catch (e) {}
+document.getElementById('customMins').value = timerSettings.customMinutes || 30;
 var totalSecs = 25 * 60;
 var remaining = totalSecs;
 var iv = null;
 var running = false;
 var currentMode = 'Focus';
 
-// Display
 function showTime() {
   var m = Math.floor(remaining / 60);
   var s = remaining % 60;
@@ -182,7 +185,6 @@ function showStats() {
   document.getElementById('goalBar').style.width = Math.min(stats.sessions / 4 * 100, 100) + '%';
 }
 
-// Mode buttons
 document.querySelectorAll('.mode-btn').forEach(function(btn) {
   btn.addEventListener('click', function() {
     if (running) return;
@@ -191,35 +193,33 @@ document.querySelectorAll('.mode-btn').forEach(function(btn) {
     currentMode = this.dataset.mode;
     totalSecs   = parseInt(this.dataset.mins) * 60;
     remaining   = totalSecs;
+    timerSettings.mode = currentMode;
+    timerSettings.minutes = parseInt(this.dataset.mins);
+    localStorage.setItem(SETTINGS_SK, JSON.stringify(timerSettings));
     document.getElementById('tMode').textContent = currentMode + ' Session';
     showTime();
   });
 });
 
-// Custom timer
 document.getElementById('bCustom').addEventListener('click', function() {
   if (running) return;
   var mins = parseInt(document.getElementById('customMins').value) || 25;
   if (mins < 1) mins = 1;
   if (mins > 120) mins = 120;
+  document.getElementById('customMins').value = mins;
   currentMode = 'Custom';
   totalSecs   = mins * 60;
   remaining   = totalSecs;
+  timerSettings.mode = 'Custom';
+  timerSettings.customMinutes = mins;
+  localStorage.setItem(SETTINGS_SK, JSON.stringify(timerSettings));
   document.getElementById('tMode').textContent = 'Custom Session';
   document.querySelectorAll('.mode-btn').forEach(function(b) { b.classList.remove('active'); });
   showTime();
   showNotif('Timer set to ' + mins + ' minutes!');
 });
 
-// 🔊 Test sound
-document.getElementById('bTest').addEventListener('click', function() {
-  playAlarm();
-  showNotif('Testing alarm sound...');
-});
-
-// Start
 document.getElementById('bStart').addEventListener('click', function() {
-  // 🔓 unlock audio on user click
   var alarm = document.getElementById("alarmSound");
   if (alarm) {
     alarm.play().then(function() {
@@ -264,7 +264,6 @@ document.getElementById('bStart').addEventListener('click', function() {
   }, 1000);
 });
 
-// Pause
 document.getElementById('bPause').addEventListener('click', function() {
   clearInterval(iv);
   running = false;
@@ -272,7 +271,6 @@ document.getElementById('bPause').addEventListener('click', function() {
   this.disabled = true;
 });
 
-// Reset
 document.getElementById('bReset').addEventListener('click', function() {
   clearInterval(iv);
   running = false;
@@ -281,6 +279,26 @@ document.getElementById('bReset').addEventListener('click', function() {
   document.getElementById('bPause').disabled = true;
   showTime();
 });
+
+if (timerSettings.mode === 'Custom') {
+  var customMinutes = parseInt(timerSettings.customMinutes) || 30;
+  document.getElementById('customMins').value = customMinutes;
+  currentMode = 'Custom';
+  totalSecs = customMinutes * 60;
+  remaining = totalSecs;
+  document.getElementById('tMode').textContent = 'Custom Session';
+} else {
+  document.querySelectorAll('.mode-btn').forEach(function(btn) {
+    if (btn.dataset.mode === timerSettings.mode) {
+      document.querySelectorAll('.mode-btn').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      currentMode = btn.dataset.mode;
+      totalSecs = parseInt(btn.dataset.mins) * 60;
+      remaining = totalSecs;
+      document.getElementById('tMode').textContent = currentMode + ' Session';
+    }
+  });
+}
 
 showTime();
 showStats();

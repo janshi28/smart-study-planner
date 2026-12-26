@@ -14,9 +14,7 @@
  */
 
 const COMPLEXITY = {
-  bubble: "O(n²)",
-  selection: "O(n²)",
-  insertion: "O(n)", // (shown per project requirement; best-case O(n), avg/worst O(n²))
+  bubble: "O(n²)"
 };
 
 function snapshotIds(arr) {
@@ -85,57 +83,18 @@ function bubbleSortSteps(items, compare) {
 }
 
 function selectionSortSteps(items, compare) {
-  const arr = items.slice();
-  const steps = [];
-  const n = arr.length;
-
-  for (let i = 0; i < n; i++) {
-    let min = i;
-    for (let j = i + 1; j < n; j++) {
-      steps.push({ type: "compare", i: min, j, order: snapshotIds(arr) });
-      if (compare(arr[j], arr[min]) < 0) min = j;
-    }
-    if (min !== i) {
-      [arr[i], arr[min]] = [arr[min], arr[i]];
-      steps.push({ type: "swap", i, j: min, order: snapshotIds(arr) });
-    }
-    steps.push({ type: "lock", i, order: snapshotIds(arr) });
-  }
-  return { steps, finalOrder: snapshotIds(arr) };
+  // Deprecated - only Bubble Sort is used
+  return bubbleSortSteps(items, compare);
 }
 
 function insertionSortSteps(items, compare) {
-  const arr = items.slice();
-  const steps = [];
-  const n = arr.length;
-
-  for (let i = 1; i < n; i++) {
-    const key = arr[i];
-    let j = i - 1;
-
-    // Compare and shift larger elements to the right.
-    while (j >= 0) {
-      steps.push({ type: "compare", i: j, j: j + 1, order: snapshotIds(arr) });
-      if (compare(arr[j], key) <= 0) break;
-      arr[j + 1] = arr[j];
-      steps.push({ type: "overwrite", i: j + 1, from: j, order: snapshotIds(arr) });
-      j--;
-    }
-    arr[j + 1] = key;
-    steps.push({ type: "overwrite", i: j + 1, from: i, order: snapshotIds(arr) });
-  }
-
-  // Mark final "locks"
-  for (let i = 0; i < n; i++) steps.push({ type: "lock", i, order: snapshotIds(arr) });
-  return { steps, finalOrder: snapshotIds(arr) };
+  // Deprecated - only Bubble Sort is used
+  return bubbleSortSteps(items, compare);
 }
 
 function getSortSteps(algorithm, tasksPrepared, criteria) {
   const items = tasksPrepared.slice();
   const compare = buildComparator(criteria);
-
-  if (algorithm === "selection") return selectionSortSteps(items, compare);
-  if (algorithm === "insertion") return insertionSortSteps(items, compare);
   return bubbleSortSteps(items, compare);
 }
 
@@ -145,8 +104,6 @@ window.SSP_ALGOS = {
   buildComparator,
   prepareAlgoItems,
   bubbleSortSteps,
-  selectionSortSteps,
-  insertionSortSteps,
   getSortSteps,
 };
 

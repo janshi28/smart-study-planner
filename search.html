@@ -23,6 +23,7 @@
       <div class="nav-section-label">Tools</div>
       <a href="study-timer.html" class="nav-link "><span class="nav-icon">⏱️</span>Study Timer</a>
       <a href="weekly-plan.html" class="nav-link "><span class="nav-icon">📅</span>Weekly Plan</a>
+      <a href="study-schedule.html" class="nav-link"><span class="nav-icon">🗓️</span>Study Schedule</a>
     </nav>
     <div class="sidebar-footer">
       <div class="user-card">
@@ -85,7 +86,10 @@
 </div>
 <div class="notif" id="notif"></div>
 <script src="script.js"></script>
+<script src="auth.js"></script>
 <script>
+  const API_BASE = "";
+
   function showNotif(msg,type='success'){
     const el=document.getElementById('notif');
     el.textContent=(type==='success'?'✅ ':'❌ ')+msg;
@@ -101,6 +105,7 @@
 
   let timeout;
   const filters={search:'',priority:'',status:'',deadline:''};
+  let allTasks=[];
 
   function sortByName(tasks){
     return tasks.slice().sort((a,b)=>a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
@@ -129,11 +134,24 @@
     return sorted.slice(l,r+1);
   }
 
-  async function performSearch(){
-    await taskManager.loadTasks();   // 🔥 IMPORTANT
+  async function loadTasks(){
+    try {
+      const response = await fetch(`${API_BASE}/tasks`);
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "Failed to load tasks");
+      }
+      allTasks = await response.json() || [];
+    } catch(e) {
+      console.error("Error loading tasks:", e);
+      showNotif("Failed to load tasks", "error");
+    }
+  }
 
-    const all = taskManager.getAllTasks();
-    let results=[...all];
+  async function performSearch(){
+    await loadTasks();
+    
+    let results=[...allTasks];
     let algo='Linear scan O(n)';
 
     const onlyName=filters.search&&!filters.priority&&!filters.status&&!filters.deadline;
@@ -143,11 +161,11 @@
 
       if(onlyName){
         algo='Binary Search O(log n)';
-        const sorted=sortByName(all);
+        const sorted=sortByName(allTasks);
         const bs=binarySearchPrefix(sorted,q);
         const bsIds=new Set(bs.map(t=>t.id));
 
-        const extra=all.filter(t=>
+        const extra=allTasks.filter(t=>
           !bsIds.has(t.id)&&
           (t.subject.toLowerCase().includes(q)||
           (t.notes&&t.notes.toLowerCase().includes(q)))
@@ -174,7 +192,7 @@
       const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
 
       results=results.filter(t=>{
-        const dl=new Date(`${t.deadlineDate}T${t.deadlineTime || "23:59"}`);
+        const dl=new Date(`${t.deadline_date}T${t.deadline_time || "23:59"}`);
 
         if(filters.deadline==='today') return dl.toDateString()===today.toDateString();
         if(filters.deadline==='week') return dl>=today&&dl<=new Date(today.getTime()+7*86400000);
@@ -197,12 +215,12 @@
       :results.map(t=>`
         <div class="task-card" style="border-left:4px solid ${borderColor(t.priority)};">
           <div class="task-card-head">
-            <span class="task-card-name">${t.name}</span>
+            <span class="task-card-name">${escapeHtml(t.name)}</span>
             <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
           </div>
           <div class="task-meta">
-            <span>📚 ${t.subject}</span>
-            <span>📅 ${t.deadlineDate}</span>
+            <span>📚 ${escapeHtml(t.subject)}</span>
+            <span>📅 ${escapeHtml(t.deadline_date)}</span>
             <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
           </div>
           <div class="task-actions">
@@ -251,16 +269,28 @@
   });
 
   window.markDone = async function(id){
-    await taskManager.markTaskDone(id);
-    showNotif('Task completed!');
-    performSearch();
+    try {
+      const response = await fetch(`${API_BASE}/mark-done/${id}`, {method: "PUT"});
+      if(response.ok) {
+        showNotif('Task completed!');
+        await performSearch();
+      }
+    } catch(e) {
+      showNotif('Error updating task', 'error');
+    }
   };
 
   window.deleteTask = async function(id){
     if(confirm('Delete?')){
-      await taskManager.deleteTask(id);
-      showNotif('Deleted.','error');
-      performSearch();
+      try {
+        const response = await fetch(`${API_BASE}/delete-task/${id}`, {method: "DELETE"});
+        if(response.ok) {
+          showNotif('Deleted.','error');
+          await performSearch();
+        }
+      } catch(e) {
+        showNotif('Error deleting task', 'error');
+      }
     }
   };
 

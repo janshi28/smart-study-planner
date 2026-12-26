@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Schedule — Smart Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .schedule-controls { display:flex; align-items:end; gap:.75rem; flex-wrap:wrap; }
+    .schedule-controls label { display:block; margin-bottom:.25rem; font-weight:700; }
+    .schedule-list { display:grid; gap:.75rem; }
+    .schedule-item { display:grid; grid-template-columns:100px 1fr auto; align-items:center; gap:1rem; padding:1rem; background:var(--warm-50); border:1px solid var(--border); border-radius:12px; }
+    .schedule-time { font-weight:900; color:var(--orange-d); }
+    .schedule-title { font-weight:800; }
+    .schedule-detail { color:var(--text3); font-size:.78rem; }
+    .schedule-duration { color:var(--text2); font-size:.78rem; font-weight:800; }
+    @media (max-width:600px) {
+      .schedule-item { grid-template-columns:1fr auto; gap:.35rem .75rem; }
+      .schedule-time { grid-column:1/-1; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">📚</div>
+        <div><div class="brand-name">Smart Study Planner</div></div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+      <a href="index.html" class="nav-link"><span class="nav-icon">📊</span>Dashboard</a>
+      <a href="task.html" class="nav-link"><span class="nav-icon">➕</span>Add Task</a>
+      <a href="all-tasks.html" class="nav-link"><span class="nav-icon">📋</span>All Tasks</a>
+      <a href="search.html" class="nav-link"><span class="nav-icon">🔍</span>Search</a>
+      <div class="nav-section-label">Tools</div>
+      <a href="study-timer.html" class="nav-link"><span class="nav-icon">⏱️</span>Study Timer</a>
+      <a href="weekly-plan.html" class="nav-link"><span class="nav-icon">📅</span>Weekly Plan</a>
+      <a href="study-schedule.html" class="nav-link active"><span class="nav-icon">🗓️</span>Study Schedule</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-av">S</div>
+        <div>
+          <div class="user-name">Smart Study Planner</div>
+          <div class="user-role">Student</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header anim d1">
+      <div class="page-title-wrap">
+        <div class="page-eyebrow">Tools</div>
+        <div class="page-title">🗓️ Study Schedule</div>
+        <div class="page-sub">Build a daily plan from unfinished tasks, deadlines, priorities, and study time.</div>
+      </div>
+      <div class="schedule-controls">
+        <div>
+          <label for="startTime">Start time</label>
+          <input id="startTime" class="form-input" type="time" value="08:00">
+        </div>
+        <button id="generateSchedule" class="btn btn-primary" type="button">Build Schedule</button>
+      </div>
+    </div>
+
+    <div class="card anim d2">
+      <div class="card-head">
+        <div class="card-title">Today’s plan</div>
+        <span id="taskCount" class="schedule-detail" aria-live="polite"></span>
+      </div>
+      <div class="card-body">
+        <p id="scheduleMessage" class="schedule-detail" role="status" aria-live="polite">Loading unfinished tasks…</p>
+        <div id="scheduleList" class="schedule-list" style="margin-top:1rem;"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="scheduler.js"></script>
+<script src="auth.js"></script>
+<script>
+  const startTimeInput = document.getElementById("startTime");
+  const generateButton = document.getElementById("generateSchedule");
+  const taskCount = document.getElementById("taskCount");
+  const scheduleMessage = document.getElementById("scheduleMessage");
+  const scheduleList = document.getElementById("scheduleList");
+
+  function appendText(parent, tagName, className, text) {
+    const element = document.createElement(tagName);
+    element.className = className;
+    element.textContent = text;
+    parent.appendChild(element);
+    return element;
+  }
+
+  function renderSchedule(tasks) {
+    const unfinished = tasks.filter(task => task.status !== "completed");
+    const scheduler = window.SSP_SCHEDULER;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const schedule = scheduler.generateDailySchedule(unfinished.map(task => {
+      const priority = Number(task.priority);
+      const urgencyRank = task.deadline_date < today ? 0 : task.deadline_date === today ? 1 : 2;
+      return {
+        id: task.id,
+        name: task.name,
+        subject: task.subject,
+        priority: urgencyRank * 3 + priority,
+        duration: Number(task.duration),
+        status: task.status,
+        deadline: `${task.deadline_date}T${task.deadline_time || "23:59"}`
+      };
+    }), startTimeInput.value || "08:00");
+    const tasksById = new Map(unfinished.map(task => [task.id, task]));
+    const totalMinutes = schedule.reduce((sum, item) => sum + (item.endMin - item.startMin), 0);
+    const totalDuration = `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+
+    taskCount.textContent = `${schedule.length} unfinished ${schedule.length === 1 ? "task" : "tasks"}`;
+    scheduleList.replaceChildren();
+
+    if (schedule.length === 0) {
+      scheduleMessage.textContent = "No unfinished tasks to schedule.";
+      return;
+    }
+
+    scheduleMessage.textContent = `Estimated study time: ${totalDuration}. Overdue tasks come first, followed by due-today tasks, then priority, deadline, and shorter duration.`;
+
+    for (const item of schedule) {
+      const task = tasksById.get(item.id);
+      const row = document.createElement("article");
+      row.className = "schedule-item";
+
+      appendText(row, "div", "schedule-time", `${scheduler.formatMinToHHMM(item.startMin)} – ${scheduler.formatMinToHHMM(item.endMin)}`);
+
+      const details = document.createElement("div");
+      appendText(details, "div", "schedule-title", item.name || "Untitled task");
+      appendText(details, "div", "schedule-detail", `${item.subject || "General"} · Due ${task.deadline_date} at ${task.deadline_time || "23:59"}`);
+      row.appendChild(details);
+
+      appendText(row, "div", "schedule-duration", `${scheduler.priorityLabel(Number(task.priority))} priority · ${item.durationHours}h`);
+      scheduleList.appendChild(row);
+    }
+  }
+
+  async function buildSchedule() {
+    generateButton.disabled = true;
+    scheduleMessage.textContent = "Loading unfinished tasks…";
+    try {
+      const response = await fetch("/tasks");
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "Failed to load tasks");
+      }
+      const tasks = await response.json();
+      renderSchedule(Array.isArray(tasks) ? tasks : []);
+    } catch (error) {
+      console.error("Could not build study schedule:", error);
+      taskCount.textContent = "";
+      scheduleList.replaceChildren();
+      scheduleMessage.textContent = `Could not build schedule: ${error.message}`;
+    } finally {
+      generateButton.disabled = false;
+    }
+  }
+
+  generateButton.addEventListener("click", buildSchedule);
+  buildSchedule();
+</script>
+</body>
+</html>

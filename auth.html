@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account — Smart Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { min-height:100%; display:grid; place-items:center; padding:1rem; }
+    .auth-card { width:min(100%, 440px); }
+    .auth-card .card-body { display:grid; gap:1rem; }
+    .auth-card form { display:grid; gap:.8rem; }
+    .auth-message { min-height:1.4rem; color:var(--red); font-weight:700; }
+    .auth-description { color:var(--text3); font-size:.78rem; }
+  </style>
+</head>
+<body>
+  <main class="card auth-card">
+    <div class="card-head">
+      <div>
+        <div class="card-title">📚 Smart Study Planner</div>
+        <div class="auth-description">Sign in or create your account</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <form id="loginForm">
+        <h1 class="card-title">Log in</h1>
+        <label for="loginEmail">Email</label>
+        <input class="form-input" id="loginEmail" type="email" autocomplete="username" required>
+        <label for="loginPassword">Password</label>
+        <input class="form-input" id="loginPassword" type="password" autocomplete="current-password" required>
+        <button class="btn btn-primary" type="submit">Log in</button>
+      </form>
+      <hr>
+      <form id="registerForm">
+        <h2 class="card-title">Create account</h2>
+        <label for="registerEmail">Email</label>
+        <input class="form-input" id="registerEmail" type="email" autocomplete="email" required>
+        <label for="registerPassword">Password (at least 12 characters)</label>
+        <input class="form-input" id="registerPassword" type="password" minlength="12" autocomplete="new-password" required>
+        <button class="btn btn-secondary" type="submit">Register</button>
+      </form>
+      <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
+      <p class="auth-description">If this is the first account on an existing installation, the site owner must create it using the server setup command.</p>
+    </div>
+  </main>
+  <script src="auth.js"></script>
+  <script>
+    const authMessage = document.getElementById("authMessage");
+
+    async function submitAuthForm(event, endpoint, emailId, passwordId) {
+      event.preventDefault();
+      authMessage.textContent = "";
+      const button = event.currentTarget.querySelector("button[type=submit]");
+      button.disabled = true;
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById(emailId).value,
+            password: document.getElementById(passwordId).value
+          })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Account request failed");
+        window.location.replace("/");
+      } catch (error) {
+        authMessage.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", event =>
+      submitAuthForm(event, "/auth/login", "loginEmail", "loginPassword")
+    );
+    document.getElementById("registerForm").addEventListener("submit", event =>
+      submitAuthForm(event, "/auth/register", "registerEmail", "registerPassword")
+    );
+  </script>
+</body>
+</html>

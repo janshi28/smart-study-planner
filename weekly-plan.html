@@ -136,6 +136,7 @@
       <div class="nav-section-label">Tools</div>
       <a href="study-timer.html" class="nav-link">⏱️ Study Timer</a>
       <a href="weekly-plan.html" class="nav-link active">📅 Weekly Plan</a>
+      <a href="study-schedule.html" class="nav-link">🗓️ Study Schedule</a>
     </nav>
 
     <div class="sidebar-footer">
@@ -221,90 +222,106 @@
   </main>
 </div>
 
+<script src="auth.js"></script>
 <script>
-  const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const API_BASE = "";
 
-  function formatLocalDate(dateObj) {
-    const y = dateObj.getFullYear();
-    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-    const d = String(dateObj.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
+// ===================================
+// NOTIFICATIONS
+// ===================================
 
-  function getCurrentWeekMonday() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const day = today.getDay(); // Sunday=0, Monday=1 ...
-    const diff = day === 0 ? -6 : 1 - day;
-    const monday = new Date(today);
-    monday.setDate(today.getDate() + diff);
-    monday.setHours(0, 0, 0, 0);
-    return monday;
-  }
+function showNotification(msg, type = "success") {
+  const notif = document.createElement("div");
+  notif.className = `notif notif-${type} show`;
+  notif.textContent = msg;
+  document.body.appendChild(notif);
+  setTimeout(() => {
+    notif.classList.remove("show");
+    setTimeout(() => notif.remove(), 300);
+  }, 3000);
+}
 
-  function formatDisplayDate(dateObj) {
-    const options = { day: "numeric", month: "short" };
-    return dateObj.toLocaleDateString("en-GB", options).replace(",", "");
-  }
+// ===================================
+// WEEKLY PLANNER - API Management
+// ===================================
 
-  function getWeekDates() {
-    const monday = getCurrentWeekMonday();
-    const weekDates = {};
+const dayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
-    days.forEach((day, index) => {
-      const d = new Date(monday);
-      d.setDate(monday.getDate() + index);
-      d.setHours(0, 0, 0, 0);
+/**
+ * Get current week start date (Monday)
+ */
+function getWeekStartDate() {
+  const today = new Date();
+  const day = today.getDay();
+  const diff = today.getDate() - day + (day === 0 ? -6 : 1);
+  const weekStart = new Date(today.setDate(diff));
+  const y = weekStart.getFullYear();
+  const m = String(weekStart.getMonth() + 1).padStart(2, "0");
+  const d = String(weekStart.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
-      weekDates[day] = {
-        full: formatLocalDate(d),
-        display: formatDisplayDate(d)
-      };
+/**
+ * Update displayed dates on each day card
+ */
+function updateDisplayedDates() {
+  const today = new Date();
+  const weekStart = new Date(today);
+  const day = weekStart.getDay();
+  const diff = weekStart.getDate() - day + (day === 0 ? -6 : 1);
+  weekStart.setDate(diff);
+
+  dayNames.forEach(day => {
+    const textarea = document.getElementById(day);
+    if (!textarea) return;
+
+    const card = textarea.closest(".day-card");
+    if (!card) return;
+
+    const header = card.querySelector(".day-header span:last-child");
+    if (header) {
+      const date = new Date(weekStart);
+      const monthDay = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      header.textContent = monthDay;
+      weekStart.setDate(weekStart.getDate() + 1);
+    }
+  });
+}
+
+/**
+ * Load all weekly plans from API
+ */
+async function loadWeekPlans() {
+  try {
+    const weekStart = getWeekStartDate();
+    const response = await fetch(`${API_BASE}/weekly-plan/${weekStart}`);
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || "Failed to load weekly plan");
+    }
+    const plan = await response.json() || {};
+
+    dayNames.forEach(day => {
+      const textarea = document.getElementById(day);
+      if (textarea) {
+        textarea.value = plan[`${day}_plan`] || "";
+        textarea.dataset.dirty = "false";
+      }
     });
-
-    return weekDates;
+  } catch (err) {
+    console.error("Error loading weekly plan:", err);
+    showNotification("Failed to load weekly plan", "error");
   }
+}
 
-  function updateDisplayedDates() {
-    const weekDates = getWeekDates();
-
-    days.forEach(day => {
-      const card = document.getElementById(day).closest(".day-card");
-      const headerDate = card.querySelector(".day-header span:last-child");
-      headerDate.textContent = weekDates[day].display;
-    });
-  }
-
-  function loadWeekPlans() {
-    const mondayKey = formatLocalDate(getCurrentWeekMonday());
-    const weekDates = getWeekDates();
-
-    // Fetch from database
-    fetch("http://127.0.0.1:5000/get-weekly-plan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ week_start_date: mondayKey })
-    })
-    .then(response => response.json())
-    .then(data => {
-      console.log("📥 Loaded Weekly Data from DB:", data);
-      days.forEach(day => {
-        const key = day.toLowerCase();
-        document.getElementById(day).value = data[key] || "";
-      });
-    })
-    .catch(error => {
-      console.error("❌ Error loading weekly plan:", error);
-      alert("Failed to load weekly plan. Please try again.");
-    });
-  }
-
-  function saveAllDays() {
-    const mondayKey = formatLocalDate(getCurrentWeekMonday());
-    const weekDates = getWeekDates();
-    
-    const planData = {
-      week_start_date: mondayKey,
+/**
+ * Save all days to API
+ */
+async function saveAllDays() {
+  try {
+    const weekStart = getWeekStartDate();
+    const weekData = {
+      week_start_date: weekStart,
       monday: document.getElementById("monday").value,
       tuesday: document.getElementById("tuesday").value,
       wednesday: document.getElementById("wednesday").value,
@@ -314,60 +331,109 @@
       sunday: document.getElementById("sunday").value
     };
 
-    fetch("http://127.0.0.1:5000/save-weekly-plan", {
+    const response = await fetch(`${API_BASE}/weekly-plan`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(planData)
-    })
-    .then(response => response.json())
-    .then(data => {
-      console.log("💾 Saved Weekly Data:", data);
-      alert("✅ Weekly plan saved successfully!");
-    })
-    .catch(error => {
-      console.error("❌ Error saving weekly plan:", error);
-      alert("Failed to save weekly plan. Please try again.");
+      body: JSON.stringify(weekData)
     });
-  }
 
-  function clearWeek() {
-    if (confirm("Are you sure you want to clear the whole weekly planner?")) {
-      const mondayKey = formatLocalDate(getCurrentWeekMonday());
-      
-      const clearData = {
-        week_start_date: mondayKey,
-        monday: "",
-        tuesday: "",
-        wednesday: "",
-        thursday: "",
-        friday: "",
-        saturday: "",
-        sunday: ""
-      };
-
-      fetch("http://127.0.0.1:5000/save-weekly-plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(clearData)
-      })
-      .then(response => response.json())
-      .then(() => {
-        days.forEach(day => {
-          document.getElementById(day).value = "";
-        });
-        alert("🗑 Weekly plan cleared!");
-      })
-      .catch(error => {
-        console.error("❌ Error clearing weekly plan:", error);
-        alert("Failed to clear weekly plan. Please try again.");
-      });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || "Failed to save weekly plan");
     }
+
+    showNotification("✅ Weekly plan saved successfully!", "success");
+    dayNames.forEach(day => {
+      const textarea = document.getElementById(day);
+      if (textarea) {
+        textarea.dataset.dirty = "false";
+      }
+    });
+  } catch (err) {
+    console.error("Error saving weekly plan:", err);
+    showNotification("Failed to save weekly plan", "error");
+  }
+}
+
+/**
+ * Clear entire week's plans
+ */
+async function clearWeek() {
+  if (!confirm("Are you sure you want to clear the entire week? This cannot be undone.")) {
+    return;
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    updateDisplayedDates();
-    loadWeekPlans();
+  try {
+    const weekStart = getWeekStartDate();
+    const weekData = {
+      week_start_date: weekStart,
+      monday: "",
+      tuesday: "",
+      wednesday: "",
+      thursday: "",
+      friday: "",
+      saturday: "",
+      sunday: ""
+    };
+
+    const response = await fetch(`${API_BASE}/weekly-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(weekData)
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || "Failed to clear weekly plan");
+    }
+
+    dayNames.forEach(day => {
+      const textarea = document.getElementById(day);
+      if (textarea) {
+        textarea.value = "";
+        textarea.dataset.dirty = "false";
+      }
+    });
+    showNotification("🗑️ Weekly plan cleared!", "success");
+  } catch (err) {
+    console.error("Error clearing weekly plan:", err);
+    showNotification("Failed to clear weekly plan", "error");
+  }
+}
+
+/**
+ * Setup auto-save on text changes
+ */
+function setupAutoSave() {
+  dayNames.forEach(day => {
+    const textarea = document.getElementById(day);
+    if (!textarea) return;
+
+    textarea.addEventListener("change", function() {
+      saveAllDays();
+    });
+
+    textarea.addEventListener("blur", function() {
+      clearTimeout(textarea.dataset.saveTimeout);
+      textarea.dataset.saveTimeout = setTimeout(saveAllDays, 1000);
+    });
   });
+}
+
+/**
+ * Initialize the weekly planner UI
+ */
+async function initializeWeeklyPlanner() {
+  updateDisplayedDates();
+  await loadWeekPlans();
+  setupAutoSave();
+}
+
+// ===================================
+// EVENT LISTENERS
+// ===================================
+
+document.addEventListener("DOMContentLoaded", initializeWeeklyPlanner);
 </script>
 
 </body>
