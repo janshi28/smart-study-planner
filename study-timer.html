@@ -70,6 +70,7 @@
           <div class="ttime" id="tDisp">25:00</div>
           <div class="tmode" id="tMode">Focus Session</div>
         </div>
+        <div id="focusTaskBadge" style="display:none;margin-bottom:.75rem;font-size:.82rem;font-weight:800;color:var(--orange-d);background:var(--warm-50);border:1.5px solid var(--border);border-radius:10px;padding:.35rem .8rem;"></div>
 
         <div class="stat-row">
           <div class="stat-chip">🎯 Sessions: <span id="sSess">0</span></div>
@@ -220,6 +221,9 @@ document.getElementById('bCustom').addEventListener('click', function() {
 });
 
 document.getElementById('bStart').addEventListener('click', function() {
+  if (typeof window.requestNotificationPermission === 'function') {
+    window.requestNotificationPermission();
+  }
   var alarm = document.getElementById("alarmSound");
   if (alarm) {
     alarm.play().then(function() {
@@ -255,11 +259,18 @@ document.getElementById('bStart').addEventListener('click', function() {
 
       playAlarm();
 
-      showNotif(
-        (currentMode === 'Focus' || currentMode === 'Custom')
-          ? '🎉 Session complete! Take a break.'
-          : '✅ Break over! Time to focus.'
-      );
+      var isFocusDone = (currentMode === 'Focus' || currentMode === 'Custom');
+      var finishMsg = isFocusDone
+        ? '🎉 Session complete! Take a break.'
+        : '✅ Break over! Time to focus.';
+
+      showNotif(finishMsg);
+      if (typeof window.showBrowserNotification === 'function') {
+        window.showBrowserNotification(
+          isFocusDone ? 'Smart Study Planner — Focus Done!' : 'Smart Study Planner — Break Over!',
+          activeFocusTask ? (activeFocusTask + ': ' + finishMsg) : finishMsg
+        );
+      }
     }
   }, 1000);
 });
@@ -280,7 +291,26 @@ document.getElementById('bReset').addEventListener('click', function() {
   showTime();
 });
 
-if (timerSettings.mode === 'Custom') {
+var activeFocusTask = "";
+var urlParams = new URLSearchParams(window.location.search);
+var urlTask = (urlParams.get('task') || "").trim();
+var urlMins = parseInt(urlParams.get('mins'), 10);
+
+if (urlTask) {
+  activeFocusTask = urlTask;
+  var badge = document.getElementById('focusTaskBadge');
+  badge.textContent = '🎯 Focusing on: ' + activeFocusTask;
+  badge.style.display = 'inline-block';
+}
+
+if (Number.isFinite(urlMins) && urlMins >= 1 && urlMins <= 120) {
+  document.getElementById('customMins').value = urlMins;
+  currentMode = 'Custom';
+  totalSecs = urlMins * 60;
+  remaining = totalSecs;
+  document.getElementById('tMode').textContent = 'Focus Session';
+  document.querySelectorAll('.mode-btn').forEach(function(b) { b.classList.remove('active'); });
+} else if (timerSettings.mode === 'Custom') {
   var customMinutes = parseInt(timerSettings.customMinutes) || 30;
   document.getElementById('customMins').value = customMinutes;
   currentMode = 'Custom';

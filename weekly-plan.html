@@ -163,7 +163,7 @@
     <div class="weekly-grid">
 
       <div class="day-card">
-        <div class="day-header monday"><span>Monday</span><span>30 Mar</span></div>
+        <div class="day-header monday"><span>Monday</span><span>…</span></div>
         <div class="day-body">
           <textarea id="monday" placeholder="Write your Monday plan..."></textarea>
           <div class="save-info">Auto-saved for Monday</div>
@@ -171,7 +171,7 @@
       </div>
 
       <div class="day-card">
-        <div class="day-header tuesday"><span>Tuesday</span><span>31 Mar</span></div>
+        <div class="day-header tuesday"><span>Tuesday</span><span>…</span></div>
         <div class="day-body">
           <textarea id="tuesday" placeholder="Write your Tuesday plan..."></textarea>
           <div class="save-info">Auto-saved for Tuesday</div>
@@ -179,7 +179,7 @@
       </div>
 
       <div class="day-card">
-        <div class="day-header wednesday"><span>Wednesday</span><span>1 Apr</span></div>
+        <div class="day-header wednesday"><span>Wednesday</span><span>…</span></div>
         <div class="day-body">
           <textarea id="wednesday" placeholder="Write your Wednesday plan..."></textarea>
           <div class="save-info">Auto-saved for Wednesday</div>
@@ -187,7 +187,7 @@
       </div>
 
       <div class="day-card">
-        <div class="day-header thursday"><span>Thursday</span><span>2 Apr</span></div>
+        <div class="day-header thursday"><span>Thursday</span><span>…</span></div>
         <div class="day-body">
           <textarea id="thursday" placeholder="Write your Thursday plan..."></textarea>
           <div class="save-info">Auto-saved for Thursday</div>
@@ -195,7 +195,7 @@
       </div>
 
       <div class="day-card">
-        <div class="day-header friday"><span>Friday</span><span>3 Apr</span></div>
+        <div class="day-header friday"><span>Friday</span><span>…</span></div>
         <div class="day-body">
           <textarea id="friday" placeholder="Write your Friday plan..."></textarea>
           <div class="save-info">Auto-saved for Friday</div>
@@ -203,7 +203,7 @@
       </div>
 
       <div class="day-card">
-        <div class="day-header saturday"><span>Saturday</span><span>4 Apr</span></div>
+        <div class="day-header saturday"><span>Saturday</span><span>…</span></div>
         <div class="day-body">
           <textarea id="saturday" placeholder="Write your Saturday plan..."></textarea>
           <div class="save-info">Auto-saved for Saturday</div>
@@ -211,7 +211,7 @@
       </div>
 
       <div class="day-card" style="grid-column: 1 / -1;">
-        <div class="day-header sunday"><span>Sunday</span><span>5 Apr</span></div>
+        <div class="day-header sunday"><span>Sunday</span><span>…</span></div>
         <div class="day-body">
           <textarea id="sunday" placeholder="Write your Sunday plan..."></textarea>
           <div class="save-info">Auto-saved for Sunday</div>
@@ -254,7 +254,7 @@ function getWeekStartDate() {
   const today = new Date();
   const day = today.getDay();
   const diff = today.getDate() - day + (day === 0 ? -6 : 1);
-  const weekStart = new Date(today.setDate(diff));
+  const weekStart = new Date(today.getFullYear(), today.getMonth(), diff);
   const y = weekStart.getFullYear();
   const m = String(weekStart.getMonth() + 1).padStart(2, "0");
   const d = String(weekStart.getDate()).padStart(2, "0");
@@ -314,10 +314,22 @@ async function loadWeekPlans() {
   }
 }
 
+let autoSaveTimeout = null;
+let isSavingPlan = false;
+let hasUnsavedChanges = false;
+
 /**
  * Save all days to API
  */
-async function saveAllDays() {
+async function saveAllDays(isManual = true) {
+  if (autoSaveTimeout) {
+    clearTimeout(autoSaveTimeout);
+    autoSaveTimeout = null;
+  }
+  if (isSavingPlan) return;
+  if (!isManual && !hasUnsavedChanges) return;
+
+  isSavingPlan = true;
   try {
     const weekStart = getWeekStartDate();
     const weekData = {
@@ -342,6 +354,7 @@ async function saveAllDays() {
       throw new Error(error.error || "Failed to save weekly plan");
     }
 
+    hasUnsavedChanges = false;
     showNotification("✅ Weekly plan saved successfully!", "success");
     dayNames.forEach(day => {
       const textarea = document.getElementById(day);
@@ -351,7 +364,9 @@ async function saveAllDays() {
     });
   } catch (err) {
     console.error("Error saving weekly plan:", err);
-    showNotification("Failed to save weekly plan", "error");
+    showNotification(err.message || "Failed to save weekly plan", "error");
+  } finally {
+    isSavingPlan = false;
   }
 }
 
@@ -402,20 +417,24 @@ async function clearWeek() {
 }
 
 /**
- * Setup auto-save on text changes
+ * Setup auto-save on text changes (debounced, avoids duplicate saves)
  */
 function setupAutoSave() {
   dayNames.forEach(day => {
     const textarea = document.getElementById(day);
     if (!textarea) return;
 
-    textarea.addEventListener("change", function() {
-      saveAllDays();
+    textarea.addEventListener("input", function() {
+      hasUnsavedChanges = true;
+      textarea.dataset.dirty = "true";
+      if (autoSaveTimeout) clearTimeout(autoSaveTimeout);
+      autoSaveTimeout = setTimeout(() => saveAllDays(false), 1200);
     });
 
     textarea.addEventListener("blur", function() {
-      clearTimeout(textarea.dataset.saveTimeout);
-      textarea.dataset.saveTimeout = setTimeout(saveAllDays, 1000);
+      if (hasUnsavedChanges) {
+        saveAllDays(false);
+      }
     });
   });
 }

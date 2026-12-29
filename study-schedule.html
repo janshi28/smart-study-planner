@@ -6,17 +6,89 @@
   <title>Study Schedule — Smart Study Planner</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    .schedule-controls { display:flex; align-items:end; gap:.75rem; flex-wrap:wrap; }
-    .schedule-controls label { display:block; margin-bottom:.25rem; font-weight:700; }
-    .schedule-list { display:grid; gap:.75rem; }
-    .schedule-item { display:grid; grid-template-columns:100px 1fr auto; align-items:center; gap:1rem; padding:1rem; background:var(--warm-50); border:1px solid var(--border); border-radius:12px; }
-    .schedule-time { font-weight:900; color:var(--orange-d); }
-    .schedule-title { font-weight:800; }
-    .schedule-detail { color:var(--text3); font-size:.78rem; }
-    .schedule-duration { color:var(--text2); font-size:.78rem; font-weight:800; }
-    @media (max-width:600px) {
-      .schedule-item { grid-template-columns:1fr auto; gap:.35rem .75rem; }
-      .schedule-time { grid-column:1/-1; }
+    .schedule-controls { display:flex; align-items:end; gap:.7rem; flex-wrap:wrap; }
+    .schedule-controls label { display:block; margin-bottom:.25rem; font-weight:800; font-size:.75rem; color:var(--text2); }
+    .schedule-controls .form-input,
+    .schedule-controls .form-select { width:auto; min-width:110px; }
+    .schedule-summary { display:flex; flex-wrap:wrap; gap:.6rem; margin-bottom:1rem; }
+    .summary-chip {
+      background:var(--warm-50);
+      border:1.5px solid var(--border);
+      border-radius:12px;
+      padding:.45rem .85rem;
+      font-size:.8rem;
+      font-weight:800;
+      color:var(--text2);
+    }
+    .summary-chip strong { color:var(--orange-d); }
+    .risk-banner {
+      background:#FFF1F0;
+      border:1.5px solid #FFA8A8;
+      border-radius:14px;
+      padding:.85rem 1rem;
+      color:#C92A2A;
+      font-size:.85rem;
+      font-weight:700;
+      margin-bottom:1rem;
+      line-height:1.5;
+    }
+    .ok-banner {
+      background:#EBFBEE;
+      border:1.5px solid #8CE99A;
+      border-radius:14px;
+      padding:.75rem 1rem;
+      color:#2B8A3E;
+      font-size:.84rem;
+      font-weight:700;
+      margin-bottom:1rem;
+    }
+    .schedule-list { display:grid; gap:.7rem; }
+    .schedule-item {
+      display:grid;
+      grid-template-columns:125px 1fr auto;
+      align-items:center;
+      gap:1rem;
+      padding:.95rem 1.05rem;
+      background:var(--warm-50);
+      border:1.5px solid var(--border);
+      border-left:4px solid var(--orange);
+      border-radius:14px;
+    }
+    .schedule-item.urgency-overdue { border-left-color:var(--red); background:#FFF7F7; }
+    .schedule-item.urgency-today { border-left-color:var(--gold-d); background:#FFFDF5; }
+    .schedule-item.deferred { border-left-color:var(--muted); background:var(--surface); opacity:.95; }
+    .break-item {
+      display:flex;
+      align-items:center;
+      gap:.75rem;
+      padding:.45rem 1rem;
+      border:1.5px dashed var(--border2);
+      border-radius:10px;
+      background:#FFFFFF;
+      color:var(--text3);
+      font-size:.78rem;
+      font-weight:700;
+    }
+    .schedule-time { font-weight:900; color:var(--orange-d); font-size:.85rem; }
+    .schedule-title-row { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; }
+    .schedule-title { font-weight:800; color:var(--text); font-size:.92rem; }
+    .schedule-detail { color:var(--text3); font-size:.78rem; margin-top:.15rem; font-weight:600; }
+    .schedule-actions { display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; }
+    .schedule-duration { color:var(--text2); font-size:.76rem; font-weight:800; white-space:nowrap; }
+    .urgency-pill {
+      font-size:.66rem;
+      font-weight:800;
+      padding:.14rem .5rem;
+      border-radius:999px;
+      text-transform:uppercase;
+      letter-spacing:.03em;
+    }
+    .pill-overdue { background:#FFE3E3; color:#C92A2A; }
+    .pill-today { background:#FFF3BF; color:#E67700; }
+    .pill-upcoming { background:#E7F5FF; color:#1971C2; }
+    @media (max-width:720px) {
+      .schedule-item { grid-template-columns:1fr; gap:.5rem; }
+      .schedule-actions { flex-direction:row; justify-content:space-between; align-items:center; width:100%; }
     }
   </style>
 </head>
@@ -52,29 +124,59 @@
   </aside>
 
   <main class="main">
-    <div class="page-header anim d1">
+    <div class="page-header anim d1" style="flex-wrap:wrap;gap:1rem;">
       <div class="page-title-wrap">
-        <div class="page-eyebrow">Tools</div>
-        <div class="page-title">🗓️ Study Schedule</div>
-        <div class="page-sub">Build a daily plan from unfinished tasks, deadlines, priorities, and study time.</div>
+        <div class="page-eyebrow">Smart Scheduler (Rule-Based)</div>
+        <div class="page-title">🗓️ Daily Study Schedule</div>
+        <div class="page-sub">Fits your highest-priority tasks into the time you actually have, with auto-breaks &amp; deadline risk alerts.</div>
       </div>
       <div class="schedule-controls">
         <div>
           <label for="startTime">Start time</label>
-          <input id="startTime" class="form-input" type="time" value="08:00">
+          <input id="startTime" class="form-input" type="time" value="09:00">
         </div>
-        <button id="generateSchedule" class="btn btn-primary" type="button">Build Schedule</button>
+        <div>
+          <label for="availableHours">Available hours</label>
+          <input id="availableHours" class="form-input" type="number" min="0.5" max="16" step="0.5" value="4">
+        </div>
+        <div>
+          <label for="breakMins">Break between</label>
+          <select id="breakMins" class="form-select">
+            <option value="0">No break</option>
+            <option value="5">5 min</option>
+            <option value="10" selected>10 min</option>
+            <option value="15">15 min</option>
+            <option value="20">20 min</option>
+          </select>
+        </div>
+        <button id="generateSchedule" class="btn btn-primary" type="button">Build Plan</button>
       </div>
     </div>
 
-    <div class="card anim d2">
+    <div id="riskBanner" style="display:none;"></div>
+
+    <div class="card anim d2" style="margin-bottom:1.2rem;">
       <div class="card-head">
-        <div class="card-title">Today’s plan</div>
+        <div class="card-title">Today’s Realistic Plan</div>
         <span id="taskCount" class="schedule-detail" aria-live="polite"></span>
       </div>
       <div class="card-body">
+        <div id="scheduleSummary" class="schedule-summary" style="display:none;"></div>
         <p id="scheduleMessage" class="schedule-detail" role="status" aria-live="polite">Loading unfinished tasks…</p>
-        <div id="scheduleList" class="schedule-list" style="margin-top:1rem;"></div>
+        <div id="scheduleList" class="schedule-list" style="margin-top:.9rem;"></div>
+      </div>
+    </div>
+
+    <div id="tomorrowCard" class="card anim d3" style="display:none;">
+      <div class="card-head">
+        <div>
+          <div class="card-title">🌙 Suggested for Tomorrow</div>
+          <div class="card-sub">These tasks didn't fit inside today's time limit</div>
+        </div>
+        <span id="deferredCount" class="schedule-detail"></span>
+      </div>
+      <div class="card-body">
+        <div id="deferredList" class="schedule-list"></div>
       </div>
     </div>
   </main>
@@ -84,10 +186,19 @@
 <script src="auth.js"></script>
 <script>
   const startTimeInput = document.getElementById("startTime");
+  const availableHoursInput = document.getElementById("availableHours");
+  const breakMinsSelect = document.getElementById("breakMins");
   const generateButton = document.getElementById("generateSchedule");
   const taskCount = document.getElementById("taskCount");
+  const scheduleSummary = document.getElementById("scheduleSummary");
   const scheduleMessage = document.getElementById("scheduleMessage");
   const scheduleList = document.getElementById("scheduleList");
+  const riskBanner = document.getElementById("riskBanner");
+  const tomorrowCard = document.getElementById("tomorrowCard");
+  const deferredCount = document.getElementById("deferredCount");
+  const deferredList = document.getElementById("deferredList");
+
+  let cachedTasks = [];
 
   function appendText(parent, tagName, className, text) {
     const element = document.createElement(tagName);
@@ -97,14 +208,66 @@
     return element;
   }
 
+  function parseTaskDeadline(task) {
+    if (!task.deadline_date) return null;
+    const parts = String(task.deadline_date).split("-").map(Number);
+    if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return null;
+    const [hh = 23, mm = 59] = String(task.deadline_time || "23:59").split(":").map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2], Number.isFinite(hh) ? hh : 23, Number.isFinite(mm) ? mm : 59, 0, 0);
+  }
+
+  function formatDuration(mins) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m}m`;
+    if (m === 0) return `${h}h`;
+    return `${h}h ${m}m`;
+  }
+
+  function formatTimeWithDay(totalMin) {
+    const dayOffset = Math.floor(totalMin / 1440);
+    const base = window.SSP_SCHEDULER.formatMinToHHMM(totalMin);
+    return dayOffset > 0 ? `${base} (+${dayOffset}d)` : base;
+  }
+
+  function urgencyBadgeInfo(task, now, todayStr) {
+    const dl = parseTaskDeadline(task);
+    if (dl && dl < now) return { key: "overdue", label: "Overdue", cls: "pill-overdue" };
+    if (task.deadline_date === todayStr) return { key: "today", label: "Due Today", cls: "pill-today" };
+    return { key: "upcoming", label: "Upcoming", cls: "pill-upcoming" };
+  }
+
+  function addSummaryChip(label, value) {
+    const chip = document.createElement("div");
+    chip.className = "summary-chip";
+    chip.appendChild(document.createTextNode(`${label}: `));
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    chip.appendChild(strong);
+    scheduleSummary.appendChild(chip);
+  }
+
   function renderSchedule(tasks) {
     const unfinished = tasks.filter(task => task.status !== "completed");
     const scheduler = window.SSP_SCHEDULER;
     const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const schedule = scheduler.generateDailySchedule(unfinished.map(task => {
-      const priority = Number(task.priority);
-      const urgencyRank = task.deadline_date < today ? 0 : task.deadline_date === today ? 1 : 2;
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+    const rawHours = parseFloat(availableHoursInput.value);
+    const availableHours = Number.isFinite(rawHours) ? Math.min(16, Math.max(0.5, rawHours)) : 4;
+    availableHoursInput.value = availableHours;
+    const availableMinutes = Math.round(availableHours * 60);
+
+    const breakMinutes = Math.max(0, parseInt(breakMinsSelect.value, 10) || 0);
+    const [sh, sm] = String(startTimeInput.value || "09:00").split(":").map(Number);
+    let cursorMin = (Number.isFinite(sh) ? sh : 9) * 60 + (Number.isFinite(sm) ? sm : 0);
+
+    // Use existing rule-based min-heap priority scheduler for ordering:
+    // overdue first -> due today -> upcoming, then priority -> deadline -> shorter duration
+    const ordered = scheduler.generateDailySchedule(unfinished.map(task => {
+      const priority = Number(task.priority) || 2;
+      const dl = parseTaskDeadline(task);
+      const urgencyRank = (dl && dl < now) ? 0 : (task.deadline_date === todayStr ? 1 : 2);
       return {
         id: task.id,
         name: task.name,
@@ -112,41 +275,184 @@
         priority: urgencyRank * 3 + priority,
         duration: Number(task.duration),
         status: task.status,
-        deadline: `${task.deadline_date}T${task.deadline_time || "23:59"}`
+        deadline: task.deadline_date ? `${task.deadline_date}T${task.deadline_time || "23:59"}` : ""
       };
-    }), startTimeInput.value || "08:00");
+    }), startTimeInput.value || "09:00");
+
     const tasksById = new Map(unfinished.map(task => [task.id, task]));
-    const totalMinutes = schedule.reduce((sum, item) => sum + (item.endMin - item.startMin), 0);
-    const totalDuration = `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+    const plannedToday = [];
+    const deferred = [];
+    let usedMinutes = 0;
+    let totalStudyMinutes = 0;
+    let totalBreakMinutes = 0;
 
-    taskCount.textContent = `${schedule.length} unfinished ${schedule.length === 1 ? "task" : "tasks"}`;
+    for (const item of ordered) {
+      const task = tasksById.get(item.id);
+      const taskMins = Math.max(15, Math.round(item.durationHours * 60));
+      const breakBefore = plannedToday.length > 0 ? breakMinutes : 0;
+
+      if (usedMinutes + breakBefore + taskMins <= availableMinutes) {
+        if (breakBefore > 0) {
+          plannedToday.push({
+            type: "break",
+            startMin: cursorMin,
+            endMin: cursorMin + breakBefore,
+            durationMins: breakBefore
+          });
+          cursorMin += breakBefore;
+          usedMinutes += breakBefore;
+          totalBreakMinutes += breakBefore;
+        }
+        plannedToday.push({
+          type: "task",
+          task,
+          durationMins: taskMins,
+          durationHours: item.durationHours,
+          startMin: cursorMin,
+          endMin: cursorMin + taskMins,
+          urgency: urgencyBadgeInfo(task, now, todayStr)
+        });
+        cursorMin += taskMins;
+        usedMinutes += taskMins;
+        totalStudyMinutes += taskMins;
+      } else {
+        deferred.push({
+          task,
+          durationMins: taskMins,
+          durationHours: item.durationHours,
+          urgency: urgencyBadgeInfo(task, now, todayStr)
+        });
+      }
+    }
+
+    const todayTaskEntries = plannedToday.filter(entry => entry.type === "task");
+    const atRisk = deferred.filter(entry => entry.urgency.key === "overdue" || entry.urgency.key === "today");
+
+    taskCount.textContent = `${todayTaskEntries.length} planned · ${deferred.length} deferred`;
     scheduleList.replaceChildren();
+    deferredList.replaceChildren();
+    scheduleSummary.replaceChildren();
 
-    if (schedule.length === 0) {
-      scheduleMessage.textContent = "No unfinished tasks to schedule.";
+    if (unfinished.length === 0) {
+      riskBanner.style.display = "none";
+      scheduleSummary.style.display = "none";
+      tomorrowCard.style.display = "none";
+      scheduleMessage.textContent = "🎉 All caught up! No unfinished tasks to schedule.";
       return;
     }
 
-    scheduleMessage.textContent = `Estimated study time: ${totalDuration}. Overdue tasks come first, followed by due-today tasks, then priority, deadline, and shorter duration.`;
+    scheduleSummary.style.display = "flex";
+    addSummaryChip("Study", formatDuration(totalStudyMinutes));
+    addSummaryChip("Breaks", formatDuration(totalBreakMinutes));
+    addSummaryChip("Time left", formatDuration(Math.max(0, availableMinutes - usedMinutes)));
+    addSummaryChip("Tomorrow", `${deferred.length} task${deferred.length === 1 ? "" : "s"}`);
 
-    for (const item of schedule) {
-      const task = tasksById.get(item.id);
+    if (atRisk.length > 0) {
+      riskBanner.className = "risk-banner";
+      riskBanner.style.display = "block";
+      riskBanner.textContent = `⚠️ Deadline risk: ${atRisk.length} overdue or due-today task${atRisk.length === 1 ? "" : "s"} didn't fit inside your ${availableHours}h budget (${atRisk.map(e => e.task.name).join(", ")}). Increase available hours or tackle these right away!`;
+    } else if (deferred.length > 0 && todayTaskEntries.length === 0) {
+      riskBanner.className = "risk-banner";
+      riskBanner.style.display = "block";
+      riskBanner.textContent = `⚠️ Your top task needs ${formatDuration(deferred[0].durationMins)}, which is longer than your ${availableHours}h budget. Increase available hours or shorten the task duration.`;
+    } else {
+      riskBanner.className = "ok-banner";
+      riskBanner.style.display = "block";
+      riskBanner.textContent = `✅ Realistic plan ready! Every urgent task fits comfortably within your ${availableHours}h study limit.`;
+    }
+
+    if (todayTaskEntries.length === 0) {
+      scheduleMessage.textContent = "No tasks fit within your current time limit — see Suggested for Tomorrow below.";
+    } else {
+      const endLabel = formatTimeWithDay(cursorMin);
+      scheduleMessage.textContent = `Ordered by: overdue → due today → priority → earliest deadline → shortest duration. Finishes around ${endLabel}.`;
+    }
+
+    for (const entry of plannedToday) {
+      if (entry.type === "break") {
+        const br = document.createElement("div");
+        br.className = "break-item";
+        br.textContent = `☕ ${formatTimeWithDay(entry.startMin)} – ${formatTimeWithDay(entry.endMin)} · Short break (${entry.durationMins} min) — stretch & hydrate`;
+        scheduleList.appendChild(br);
+        continue;
+      }
+
+      const task = entry.task;
       const row = document.createElement("article");
-      row.className = "schedule-item";
+      row.className = `schedule-item urgency-${entry.urgency.key}`;
 
-      appendText(row, "div", "schedule-time", `${scheduler.formatMinToHHMM(item.startMin)} – ${scheduler.formatMinToHHMM(item.endMin)}`);
+      appendText(row, "div", "schedule-time", `${formatTimeWithDay(entry.startMin)} – ${formatTimeWithDay(entry.endMin)}`);
 
       const details = document.createElement("div");
-      appendText(details, "div", "schedule-title", item.name || "Untitled task");
-      appendText(details, "div", "schedule-detail", `${item.subject || "General"} · Due ${task.deadline_date} at ${task.deadline_time || "23:59"}`);
+      const titleRow = document.createElement("div");
+      titleRow.className = "schedule-title-row";
+      appendText(titleRow, "div", "schedule-title", task.name || "Untitled task");
+      appendText(titleRow, "span", `urgency-pill ${entry.urgency.cls}`, entry.urgency.label);
+      details.appendChild(titleRow);
+
+      const dueText = task.deadline_date ? `Due ${task.deadline_date} at ${task.deadline_time || "23:59"}` : "No deadline";
+      appendText(details, "div", "schedule-detail", `📚 ${task.subject || "General"} · ${dueText}`);
       row.appendChild(details);
 
-      appendText(row, "div", "schedule-duration", `${scheduler.priorityLabel(Number(task.priority))} priority · ${item.durationHours}h`);
+      const actions = document.createElement("div");
+      actions.className = "schedule-actions";
+      appendText(actions, "div", "schedule-duration", `${scheduler.priorityLabel(Number(task.priority) || 2)} priority · ${formatDuration(entry.durationMins)}`);
+
+      const focusLink = document.createElement("a");
+      focusLink.className = "btn btn-primary btn-sm";
+      const focusMins = Math.min(120, Math.max(15, entry.durationMins));
+      focusLink.href = `study-timer.html?mins=${encodeURIComponent(focusMins)}&task=${encodeURIComponent(task.name || "Study session")}`;
+      focusLink.textContent = "▶ Focus";
+      actions.appendChild(focusLink);
+
+      row.appendChild(actions);
       scheduleList.appendChild(row);
+    }
+
+    if (deferred.length > 0) {
+      tomorrowCard.style.display = "block";
+      deferredCount.textContent = `${deferred.length} task${deferred.length === 1 ? "" : "s"}`;
+      for (const entry of deferred) {
+        const task = entry.task;
+        const row = document.createElement("article");
+        row.className = `schedule-item deferred urgency-${entry.urgency.key}`;
+
+        appendText(row, "div", "schedule-time", "Tomorrow");
+
+        const details = document.createElement("div");
+        const titleRow = document.createElement("div");
+        titleRow.className = "schedule-title-row";
+        appendText(titleRow, "div", "schedule-title", task.name || "Untitled task");
+        appendText(titleRow, "span", `urgency-pill ${entry.urgency.cls}`, entry.urgency.label);
+        details.appendChild(titleRow);
+
+        const dueText = task.deadline_date ? `Due ${task.deadline_date} at ${task.deadline_time || "23:59"}` : "No deadline";
+        appendText(details, "div", "schedule-detail", `📚 ${task.subject || "General"} · ${dueText}`);
+        row.appendChild(details);
+
+        const actions = document.createElement("div");
+        actions.className = "schedule-actions";
+        appendText(actions, "div", "schedule-duration", `${scheduler.priorityLabel(Number(task.priority) || 2)} priority · ${formatDuration(entry.durationMins)}`);
+        const focusLink = document.createElement("a");
+        focusLink.className = "btn btn-secondary btn-sm";
+        const focusMins = Math.min(120, Math.max(15, entry.durationMins));
+        focusLink.href = `study-timer.html?mins=${encodeURIComponent(focusMins)}&task=${encodeURIComponent(task.name || "Study session")}`;
+        focusLink.textContent = "▶ Start anyway";
+        actions.appendChild(focusLink);
+        row.appendChild(actions);
+
+        deferredList.appendChild(row);
+      }
+    } else {
+      tomorrowCard.style.display = "none";
     }
   }
 
-  async function buildSchedule() {
+  async function buildSchedule(forceReload = true) {
+    if (!forceReload && cachedTasks.length > 0) {
+      renderSchedule(cachedTasks);
+      return;
+    }
     generateButton.disabled = true;
     scheduleMessage.textContent = "Loading unfinished tasks…";
     try {
@@ -156,19 +462,25 @@
         throw new Error(error.error || "Failed to load tasks");
       }
       const tasks = await response.json();
-      renderSchedule(Array.isArray(tasks) ? tasks : []);
+      cachedTasks = Array.isArray(tasks) ? tasks : [];
+      renderSchedule(cachedTasks);
     } catch (error) {
       console.error("Could not build study schedule:", error);
       taskCount.textContent = "";
       scheduleList.replaceChildren();
+      riskBanner.style.display = "none";
+      tomorrowCard.style.display = "none";
       scheduleMessage.textContent = `Could not build schedule: ${error.message}`;
     } finally {
       generateButton.disabled = false;
     }
   }
 
-  generateButton.addEventListener("click", buildSchedule);
-  buildSchedule();
+  generateButton.addEventListener("click", () => buildSchedule(true));
+  startTimeInput.addEventListener("change", () => renderSchedule(cachedTasks));
+  availableHoursInput.addEventListener("change", () => renderSchedule(cachedTasks));
+  breakMinsSelect.addEventListener("change", () => renderSchedule(cachedTasks));
+  buildSchedule(true);
 </script>
 </body>
 </html>

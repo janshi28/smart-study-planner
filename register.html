@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account — Smart Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { min-height:100%; display:grid; place-items:center; padding:1rem; }
+    .auth-card { width:min(100%, 440px); }
+    .auth-card .card-body { display:grid; gap:1rem; }
+    .auth-card form { display:grid; gap:.75rem; }
+    .auth-message { min-height:1.4rem; color:var(--red); font-weight:700; font-size:.85rem; }
+    .auth-description { color:var(--text3); font-size:.8rem; }
+    .auth-note { background:var(--warm-50); border:1px solid var(--border); border-radius:12px; padding:.85rem; font-size:.84rem; color:var(--text2); line-height:1.5; }
+    .auth-footer { border-top:1px solid var(--border); padding-top:.9rem; text-align:center; font-size:.85rem; color:var(--text2); }
+    .auth-link { color:var(--orange-d); font-weight:800; text-decoration:none; }
+    .auth-link:hover { text-decoration:underline; }
+  </style>
+</head>
+<body>
+  <main class="card auth-card">
+    <div class="card-head">
+      <div>
+        <div class="card-title">📚 Smart Study Planner</div>
+        <div class="auth-description">Create your own private study workspace</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div id="closedBox" class="auth-note" style="display:none;">
+        New sign-ups are currently closed by the administrator. If you already have an account, please log in below.
+      </div>
+      <form id="registerForm">
+        <h1 class="card-title">Create account</h1>
+        <p class="auth-description">Your tasks, schedules, and weekly plans are private to your account.</p>
+        <label for="registerEmail">Email</label>
+        <input class="form-input" id="registerEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <label for="registerPassword">Password (at least 12 characters)</label>
+        <input class="form-input" id="registerPassword" type="password" minlength="12" autocomplete="new-password" placeholder="Choose a strong password" required>
+        <label for="confirmPassword">Confirm password</label>
+        <input class="form-input" id="confirmPassword" type="password" minlength="12" autocomplete="new-password" placeholder="Type your password again" required>
+        <button class="btn btn-primary" type="submit">Create account</button>
+      </form>
+      <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
+      <div class="auth-footer">
+        Already have an account? <a class="auth-link" href="auth.html">Log in</a>
+      </div>
+    </div>
+  </main>
+  <script src="auth.js"></script>
+  <script>
+    const registerForm = document.getElementById("registerForm");
+    const closedBox = document.getElementById("closedBox");
+    const authMessage = document.getElementById("authMessage");
+
+    function updateRegistrationState(state) {
+      if (!state || typeof state.registration_enabled !== "boolean") return;
+      if (state.registration_enabled) {
+        closedBox.style.display = "none";
+        registerForm.style.display = "grid";
+      } else {
+        closedBox.style.display = "block";
+        registerForm.style.display = "none";
+      }
+    }
+
+    document.addEventListener("ssp:auth-state", event => {
+      updateRegistrationState(event.detail);
+    });
+    if (window.SSP_AUTH_STATE) updateRegistrationState(window.SSP_AUTH_STATE);
+
+    registerForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      authMessage.textContent = "";
+
+      const email = document.getElementById("registerEmail").value;
+      const password = document.getElementById("registerPassword").value;
+      const confirmPassword = document.getElementById("confirmPassword").value;
+
+      if (password !== confirmPassword) {
+        authMessage.textContent = "Passwords do not match.";
+        return;
+      }
+
+      const button = registerForm.querySelector("button[type=submit]");
+      button.disabled = true;
+      try {
+        const response = await fetch("/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Could not create account");
+        window.location.replace("/");
+      } catch (error) {
+        authMessage.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

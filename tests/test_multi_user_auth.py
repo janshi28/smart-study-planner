@@ -33,7 +33,9 @@ class MemoryStore:
             "notes": "",
             "status": "todo",
             "phone_number": "+15555550123",
+            "extra_emails": "",
             "reminder_sent": 0,
+            "day_before_reminder_sent": 0,
             "created_at": "now",
         }]
         self.plans = [{
@@ -106,7 +108,7 @@ class MemoryCursor:
                 if task["user_id"] == params[0]
             ]
         elif query.startswith("insert into tasks"):
-            user_id, name, subject, priority, duration, deadline_date, deadline_time, notes, status, phone = params
+            user_id, name, subject, priority, duration, deadline_date, deadline_time, notes, status, phone, extra_emails = params
             task_id = max((task["id"] for task in self.store.tasks), default=0) + 1
             self.store.tasks.append({
                 "id": task_id,
@@ -120,7 +122,9 @@ class MemoryCursor:
                 "notes": notes,
                 "status": status,
                 "phone_number": phone,
+                "extra_emails": extra_emails,
                 "reminder_sent": 0,
+                "day_before_reminder_sent": 0,
                 "created_at": "now",
             })
             self.lastrowid = task_id
@@ -133,6 +137,49 @@ class MemoryCursor:
             if task:
                 task["status"] = "completed"
                 self.rowcount = 1
+        elif query.startswith("select deadline_date, deadline_time from tasks where id="):
+            task = next((
+                task for task in self.store.tasks
+                if task["id"] == params[0] and task["user_id"] == params[1]
+            ), None)
+            self.rows = [{
+                "deadline_date": task["deadline_date"],
+                "deadline_time": task["deadline_time"],
+            }] if task else []
+        elif query.startswith("select t.*, u.email as owner_email from tasks t join users u"):
+            dates = {str(params[0]), str(params[1])}
+            matched = []
+            for task in self.store.tasks:
+                owner = self.store.users.get(task["user_id"])
+                if (
+                    owner
+                    and str(task["deadline_date"]) in dates
+                    and task["status"] != "completed"
+                    and (
+                        task.get("reminder_sent") in (None, 0)
+                        or task.get("day_before_reminder_sent") in (None, 0)
+                    )
+                ):
+                    copy = dict(task)
+                    copy["owner_email"] = owner["email"]
+                    matched.append(copy)
+            self.rows = matched
+        elif query.startswith("update tasks set day_before_reminder_sent = 1"):
+            task = next((
+                task for task in self.store.tasks
+                if task["id"] == params[0] and task["user_id"] == params[1]
+            ), None)
+            if task:
+                task["day_before_reminder_sent"] = 1
+                self.rowcount = 1
+        elif query.startswith("update tasks set reminder_sent = 1"):
+            task = next((
+                task for task in self.store.tasks
+                if task["id"] == params[0] and task["user_id"] == params[1]
+            ), None)
+            if task:
+                task["reminder_sent"] = 1
+                self.rowcount = 1
         elif query.startswith("update tasks set name="):
             task = next((
                 task for task in self.store.tasks
@@ -141,9 +188,13 @@ class MemoryCursor:
             if task:
                 keys = (
                     "name", "subject", "priority", "duration", "deadline_date",
-                    "deadline_time", "notes", "status", "phone_number",
+                    "deadline_time", "notes", "status", "phone_number", "extra_emails",
                 )
-                task.update(zip(keys, params[:9]))
+                task.update(zip(keys, params[:10]))
+                if "reminder_sent=0" in query:
+                    task["reminder_sent"] = 0
+                if "day_before_reminder_sent=0" in query:
+                    task["day_before_reminder_sent"] = 0
                 self.rowcount = 1
         elif query.startswith("select id from tasks where id="):
             task = next((
@@ -393,6 +444,186 @@ class MultiUserAuthTests(unittest.TestCase):
 
         finalized = runner.invoke(args=["finalize-user-ownership"])
         self.assertEqual(finalized.exit_code, 0, finalized.output)
+
+    def test_update_task_resets_reminder_only_when_deadline_changes(self):
+        self.store.tasks[0]["reminder_sent"] = 1
+        self.store.tasks[0]["day_before_reminder_sent"] = 1
+        self.client.post(
+            "/auth/login",
+            json={"email": "owner@example.test", "password": "Owner-Password-123"},
+            headers=self.csrf_headers(self.client),
+        )
+        # Same deadline -> keep both flags = 1
+        res_same = self.client.put(
+            "/update-task/1",
+            json={
+                "name": "Owner task renamed",
+                "subject": "Math",
+                "priority": 1,
+                "duration": 1,
+                "deadline_date": "2026-12-30",
+                "deadline_time": "09:05",
+                "phone_number": "",
+                "extra_emails": "friend@example.test",
+                "notes": "",
+                "status": "todo",
+            },
+            headers=self.csrf_headers(self.client),
+        )
+        self.assertEqual(res_same.status_code, 200)
+        self.assertEqual(self.store.tasks[0]["reminder_sent"], 1)
+        self.assertEqual(self.store.tasks[0]["day_before_reminder_sent"], 1)
+        self.assertEqual(self.store.tasks[0]["extra_emails"], "friend@example.test")
+
+        # Changed deadline -> reset both flags = 0
+        res_changed = self.client.put(
+            "/update-task/1",
+            json={
+                "name": "Owner task renamed",
+                "subject": "Math",
+                "priority": 1,
+                "duration": 1,
+                "deadline_date": "2026-12-31",
+                "deadline_time": "10:00",
+                "phone_number": "",
+                "extra_emails": "friend@example.test",
+                "notes": "",
+                "status": "todo",
+            },
+            headers=self.csrf_headers(self.client),
+        )
+        self.assertEqual(res_changed.status_code, 200)
+        self.assertEqual(self.store.tasks[0]["reminder_sent"], 0)
+        self.assertEqual(self.store.tasks[0]["day_before_reminder_sent"], 0)
+
+    def test_weekly_plan_validates_date_format(self):
+        self.client.post(
+            "/auth/login",
+            json={"email": "owner@example.test", "password": "Owner-Password-123"},
+            headers=self.csrf_headers(self.client),
+        )
+        res = self.client.get("/weekly-plan/not-a-date")
+        self.assertEqual(res.status_code, 400)
+
+    def test_day_before_and_deadline_email_reminders(self):
+        from datetime import datetime, timedelta
+        fixed_now = datetime(2026, 12, 29, 16, 0, 0)
+        self.store.tasks[0]["deadline_date"] = (fixed_now + timedelta(days=1)).date()
+        self.store.tasks[0]["deadline_time"] = time(16, 0)
+        self.store.tasks[0]["extra_emails"] = "mate1@example.test, mate2@example.test, owner@example.test"
+        self.store.tasks[0]["reminder_sent"] = 0
+        self.store.tasks[0]["day_before_reminder_sent"] = 0
+
+        # If send_email fails, day_before flag stays 0
+        with patch.object(app, "send_email", return_value=False):
+            self.assertEqual(app.process_due_reminders(now=fixed_now), 0)
+        self.assertEqual(self.store.tasks[0]["day_before_reminder_sent"], 0)
+
+        # Day-before email sends to owner + deduplicated teammates
+        captured = []
+        def fake_send(recipients, subject, body):
+            captured.append((recipients, subject, body))
+            return True
+
+        with patch.object(app, "send_email", side_effect=fake_send):
+            self.assertEqual(app.process_due_reminders(now=fixed_now), 1)
+            # Second run should NOT duplicate
+            self.assertEqual(app.process_due_reminders(now=fixed_now), 0)
+
+        self.assertEqual(self.store.tasks[0]["day_before_reminder_sent"], 1)
+        self.assertEqual(self.store.tasks[0]["reminder_sent"], 0)
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(captured[0][0], ["owner@example.test", "mate1@example.test", "mate2@example.test"])
+        self.assertIn("Tomorrow's deadline", captured[0][1])
+
+        # 24 hours later -> at-deadline reminder fires once
+        deadline_now = fixed_now + timedelta(days=1)
+        with patch.object(app, "send_email", side_effect=fake_send), \
+             patch.object(app, "account_sid", ""), \
+             patch.object(app, "auth_token", ""), \
+             patch.object(app, "twilio_number", ""):
+            self.assertEqual(app.process_due_reminders(now=deadline_now), 1)
+            self.assertEqual(app.process_due_reminders(now=deadline_now), 0)
+
+        self.assertEqual(self.store.tasks[0]["reminder_sent"], 1)
+        self.assertEqual(len(captured), 2)
+        self.assertIn("Deadline now", captured[1][1])
+
+    def test_extra_emails_validation_and_optional_phone(self):
+        self.client.post(
+            "/auth/login",
+            json={"email": "owner@example.test", "password": "Owner-Password-123"},
+            headers=self.csrf_headers(self.client),
+        )
+        base = {
+            "name": "Group project",
+            "subject": "DBMS",
+            "priority": 1,
+            "duration": 2,
+            "deadline_date": "2026-12-31",
+            "deadline_time": "10:00",
+            "phone_number": "",
+            "notes": "",
+            "status": "todo",
+        }
+        # 10 valid emails + empty phone -> allowed
+        ten_emails = ", ".join(f"u{i}@example.test" for i in range(10))
+        ok_res = self.client.post(
+            "/add-task",
+            json={**base, "extra_emails": ten_emails},
+            headers=self.csrf_headers(self.client),
+        )
+        self.assertEqual(ok_res.status_code, 200)
+
+        # 11 emails -> rejected
+        eleven_emails = ", ".join(f"u{i}@example.test" for i in range(11))
+        too_many = self.client.post(
+            "/add-task",
+            json={**base, "extra_emails": eleven_emails},
+            headers=self.csrf_headers(self.client),
+        )
+        self.assertEqual(too_many.status_code, 400)
+
+        # Invalid email -> rejected
+        bad_email = self.client.post(
+            "/add-task",
+            json={**base, "extra_emails": "not-an-email"},
+            headers=self.csrf_headers(self.client),
+        )
+        self.assertEqual(bad_email.status_code, 400)
+
+    def test_send_email_skips_when_smtp_unconfigured(self):
+        with patch.dict(os.environ, {"SMTP_HOST": "", "SMTP_USER": "", "SMTP_PASSWORD": ""}, clear=False):
+            self.assertFalse(app.send_email(["student@example.test"], "Test", "Body"))
+
+    def test_send_sms_skips_when_twilio_unconfigured(self):
+        with patch.object(app, "account_sid", ""), \
+             patch.object(app, "auth_token", ""), \
+             patch.object(app, "twilio_number", ""):
+            self.assertFalse(app.send_sms("+15555550123", "Test"))
+
+    def test_separate_auth_pages_and_registration_flag(self):
+        auth_res = self.client.get("/auth.html")
+        self.assertEqual(auth_res.status_code, 200)
+        auth_res.close()
+        reg_res = self.client.get("/register.html")
+        self.assertEqual(reg_res.status_code, 200)
+        reg_res.close()
+
+        app.ALLOW_REGISTRATION = True
+        me_open = self.client.get("/auth/me").get_json()
+        self.assertFalse(me_open["authenticated"])
+        self.assertTrue(me_open["registration_enabled"])
+
+        app.ALLOW_REGISTRATION = False
+        me_closed = self.client.get("/auth/me").get_json()
+        self.assertFalse(me_closed["registration_enabled"])
+        blocked = self.client.post(
+            "/auth/register",
+            json={"email": "student@example.test", "password": "Student-Password-123"},
+            headers=self.csrf_headers(self.client),
+        )
+        self.assertEqual(blocked.status_code, 403)
 
 
 if __name__ == "__main__":

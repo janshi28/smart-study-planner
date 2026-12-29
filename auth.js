@@ -40,11 +40,14 @@ window.escapeHtml = function(value) {
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const authPage = window.location.pathname.endsWith("/auth.html");
+  const path = window.location.pathname;
+  const authPage = path.endsWith("/auth.html") || path.endsWith("/register.html");
   try {
     const response = await nativeFetch("/auth/me", { credentials: "same-origin" });
     if (!response.ok) throw new Error("Could not check login");
     const user = await response.json();
+    window.SSP_AUTH_STATE = user;
+    document.dispatchEvent(new CustomEvent("ssp:auth-state", { detail: user }));
 
     if (authPage) {
       if (user.authenticated) window.location.replace("/");

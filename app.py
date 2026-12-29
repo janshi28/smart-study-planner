@@ -7,6 +7,8 @@ import time
 import secrets
 import hmac
 import re
+import smtplib
+from email.message import EmailMessage
 from datetime import datetime, date, timedelta, time as dt_time
 from twilio.rest import Client
 from dotenv import load_dotenv
@@ -49,6 +51,7 @@ PUBLIC_FILES = {
     "weekly-plan.html",
     "study-schedule.html",
     "auth.html",
+    "register.html",
     "style.css",
     "script.js",
     "auth.js",
@@ -100,22 +103,25 @@ def prevent_private_response_caching(response):
 # =========================
 # TWILIO CONFIG
 # =========================
-account_sid = os.getenv("TWILIO_ACCOUNT_SID", "")
-auth_token = os.getenv("TWILIO_AUTH_TOKEN", "")
-twilio_number = os.getenv("TWILIO_PHONE", "+16812992208")
+account_sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+auth_token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+twilio_number = os.getenv("TWILIO_PHONE", "").strip()
 
 # =========================
 # DATABASE CONNECTION
 # =========================
 def get_db_connection():
     try:
+        db_port_raw = os.getenv("DB_PORT", "3306").strip()
+        db_port = int(db_port_raw) if db_port_raw else 3306
         return mysql.connector.connect(
             host=os.getenv("DB_HOST", "localhost"),
+            port=db_port,
             user=os.getenv("DB_USER", "root"),
             password=os.getenv("DB_PASSWORD", ""),
             database=os.getenv("DB_NAME", "smart_study_planner")
         )
-    except Error as e:
+    except (Error, ValueError) as e:
         print("❌ DB error:", e)
         return None
 
@@ -137,7 +143,7 @@ def auth_csrf():
 def auth_me():
     user_id = session.get("user_id")
     if not user_id:
-        return jsonify({"authenticated": False})
+        return jsonify({"authenticated": False, "registration_enabled": ALLOW_REGISTRATION})
 
     db = get_db_connection()
     if not db:
@@ -149,8 +155,12 @@ def auth_me():
         cursor.close()
         if not user:
             session.clear()
-            return jsonify({"authenticated": False})
-        return jsonify({"authenticated": True, "email": user["email"]})
+            return jsonify({"authenticated": False, "registration_enabled": ALLOW_REGISTRATION})
+        return jsonify({
+            "authenticated": True,
+            "email": user["email"],
+            "registration_enabled": ALLOW_REGISTRATION,
+        })
     except Exception as e:
         print(f"❌ Error checking session: {e}")
         return jsonify({"error": "Could not verify login"}), 500
@@ -334,27 +344,115 @@ def finalize_user_ownership():
             db.close()
 
 # =========================
-# SEND SMS
+# SEND EMAIL & SMS
 # =========================
+EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+MAX_EXTRA_EMAILS = 10
+
+def parse_extra_emails(raw_value):
+    if raw_value is None:
+        return "", None
+    if not isinstance(raw_value, str):
+        return "", "extra_emails must be a string"
+    cleaned_raw = raw_value.strip()
+    if not cleaned_raw:
+        return "", None
+
+    parts = [p.strip().lower() for p in re.split(r"[,;\n]+", cleaned_raw) if p.strip()]
+    unique_emails = []
+    seen = set()
+    for email in parts:
+        if len(email) > 254 or not EMAIL_PATTERN.fullmatch(email):
+            return "", f"Invalid email address: {email}"
+        if email not in seen:
+            seen.add(email)
+            unique_emails.append(email)
+
+    if len(unique_emails) > MAX_EXTRA_EMAILS:
+        return "", f"You can add at most {MAX_EXTRA_EMAILS} extra alert emails"
+
+    return ", ".join(unique_emails), None
+
+def build_reminder_recipients(owner_email, extra_emails_str):
+    recipients = []
+    seen = set()
+    candidates = [owner_email]
+    if extra_emails_str:
+        candidates.extend(re.split(r"[,;\n]+", extra_emails_str))
+    for item in candidates:
+        email = (item or "").strip().lower()
+        if email and EMAIL_PATTERN.fullmatch(email) and email not in seen:
+            seen.add(email)
+            recipients.append(email)
+    return recipients
+
+def send_email(recipients, subject, body):
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    smtp_port_raw = os.getenv("SMTP_PORT", "587").strip()
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
+    smtp_from = os.getenv("SMTP_FROM", "").strip() or smtp_user
+
+    clean_recipients = [r.strip() for r in (recipients or []) if r and r.strip()]
+    if not clean_recipients:
+        print("⚠️ Email skipped: missing recipient email")
+        return False
+    if not smtp_host or not smtp_user or not smtp_password:
+        print("⚠️ Email skipped: SMTP environment variables are not fully configured")
+        return False
+
+    try:
+        smtp_port = int(smtp_port_raw) if smtp_port_raw else 587
+    except ValueError:
+        print("❌ Email failed: SMTP_PORT must be a number")
+        return False
+
+    msg = EmailMessage()
+    msg["From"] = smtp_from
+    msg["To"] = clean_recipients[0]
+    if len(clean_recipients) > 1:
+        msg["Bcc"] = ", ".join(clean_recipients[1:])
+    msg["Subject"] = subject
+    msg.set_content(body)
+
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
+        print(f"✅ Email sent to {len(clean_recipients)} recipient(s): {subject}")
+        return True
+    except Exception as e:
+        print("❌ Email failed:", e)
+        return False
+
 def send_sms(to_number, message):
     try:
-        if not to_number:
-            return
+        recipient = (to_number or "").strip()
+        if not recipient:
+            return False
+        if not account_sid or not auth_token or not twilio_number:
+            print("⚠️ SMS skipped: Twilio environment variables are not fully configured")
+            return False
         client = Client(account_sid, auth_token)
         client.messages.create(
             body=message,
             from_=twilio_number,
-            to=to_number
+            to=recipient
         )
-        print(f"✅ SMS sent to {to_number}")
+        print(f"✅ SMS sent to {recipient}")
+        return True
     except Exception as e:
         print("❌ SMS failed:", e)
+        return False
 
 def validate_task_payload(data, require_all=False):
     if not isinstance(data, dict):
         return "Request body must be a JSON object"
 
-    required = ("name", "subject", "priority", "deadline_date", "deadline_time", "phone_number")
+    required = ("name", "subject", "priority", "deadline_date", "deadline_time")
     if require_all:
         for field in required:
             if field not in data or data[field] in (None, ""):
@@ -382,8 +480,13 @@ def validate_task_payload(data, require_all=False):
     if "status" in data and data["status"] not in ("todo", "in_progress", "completed"):
         return "status must be todo, in_progress, or completed"
 
-    if "phone_number" in data and (not isinstance(data["phone_number"], str) or not data["phone_number"].strip()):
-        return "phone_number is required"
+    if "phone_number" in data and data["phone_number"] is not None and not isinstance(data["phone_number"], str):
+        return "phone_number must be a string"
+
+    if "extra_emails" in data:
+        _, extra_err = parse_extra_emails(data.get("extra_emails"))
+        if extra_err:
+            return extra_err
 
     if "deadline_date" in data:
         try:
@@ -400,68 +503,185 @@ def validate_task_payload(data, require_all=False):
     return None
 
 # =========================
-# DEADLINE SMS
+# DEADLINE REMINDERS (EMAIL + OPTIONAL SMS)
 # =========================
-def deadline_sms_scheduler():
-    print("⏰ Deadline SMS scheduler started...")
+REMINDER_WINDOW_SECONDS = 900  # 15 minutes past target time
 
-    while True:
+def normalize_time_to_hhmm(deadline_time):
+    if isinstance(deadline_time, timedelta):
+        total_minutes = int(deadline_time.total_seconds() // 60)
+        return f"{total_minutes // 60:02}:{total_minutes % 60:02}"
+    if isinstance(deadline_time, dt_time):
+        return deadline_time.strftime("%H:%M")
+    if isinstance(deadline_time, str) and deadline_time.strip():
+        cleaned = deadline_time.strip()
+        time_format = "%H:%M" if len(cleaned) == 5 else "%H:%M:%S"
+        return datetime.strptime(cleaned, time_format).strftime("%H:%M")
+    return ""
+
+def parse_deadline_datetime(deadline_date_val, deadline_time_val):
+    if not deadline_date_val or not deadline_time_val:
+        return None
+    if isinstance(deadline_date_val, datetime):
+        d = deadline_date_val.date()
+    elif isinstance(deadline_date_val, date):
+        d = deadline_date_val
+    else:
         try:
-            now = datetime.now()
-            today = now.strftime("%Y-%m-%d")
+            d = datetime.strptime(str(deadline_date_val), "%Y-%m-%d").date()
+        except ValueError:
+            return None
 
-            db = get_db_connection()
-            if db:
-                cursor = db.cursor(dictionary=True)
+    if isinstance(deadline_time_val, timedelta):
+        total_seconds = int(deadline_time_val.total_seconds())
+        t = dt_time(
+            (total_seconds // 3600) % 24,
+            (total_seconds % 3600) // 60,
+            total_seconds % 60
+        )
+    elif isinstance(deadline_time_val, dt_time):
+        t = deadline_time_val
+    else:
+        hhmm = normalize_time_to_hhmm(deadline_time_val)
+        if not hhmm:
+            return None
+        t = datetime.strptime(hhmm, "%H:%M").time()
 
-                cursor.execute("""
-                    SELECT * FROM tasks
-                    WHERE deadline_date = %s
-                    AND user_id IS NOT NULL
-                    AND status != 'completed'
-                    AND (reminder_sent IS NULL OR reminder_sent = 0)
-                """, (today,))
+    return datetime.combine(d, t)
 
-                tasks = cursor.fetchall()
+def format_priority_label(priority):
+    try:
+        p = int(priority)
+    except (TypeError, ValueError):
+        return "Medium"
+    if p == 1:
+        return "High"
+    if p == 3:
+        return "Low"
+    return "Medium"
 
-                for task in tasks:
-                    deadline = task.get("deadline_time")
+def format_reminder_email_body(task, kind_label):
+    deadline_str = task.get("deadline_date")
+    if isinstance(deadline_str, (datetime, date)):
+        deadline_str = deadline_str.strftime("%Y-%m-%d")
+    time_str = normalize_time_to_hhmm(task.get("deadline_time")) or "N/A"
+    lines = [
+        f"Hi,",
+        "",
+        f"This is your Smart Study Planner reminder ({kind_label}):",
+        "",
+        f"Task: {task.get('name', 'Untitled task')}",
+        f"Subject: {task.get('subject') or 'General'}",
+        f"Priority: {format_priority_label(task.get('priority'))}",
+        f"Deadline: {deadline_str} at {time_str}",
+        f"Estimated duration: {task.get('duration') or 0} hour(s)",
+    ]
+    notes = (task.get("notes") or "").strip()
+    if notes:
+        lines.append(f"Notes: {notes}")
+    lines.extend(["", "Stay focused — you've got this!", "— Smart Study Planner"])
+    return "\n".join(lines)
 
-                    if isinstance(deadline, timedelta):
-                        total_seconds = int(deadline.total_seconds())
-                        deadline = dt_time(
-                            total_seconds // 3600,
-                            (total_seconds % 3600) // 60,
-                            total_seconds % 60
+def process_due_reminders(now=None):
+    current_time = now or datetime.now()
+    today = current_time.strftime("%Y-%m-%d")
+    tomorrow = (current_time.date() + timedelta(days=1)).strftime("%Y-%m-%d")
+    sent_count = 0
+
+    db = get_db_connection()
+    if not db:
+        return 0
+
+    try:
+        cursor = db.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT t.*, u.email AS owner_email
+            FROM tasks t
+            JOIN users u ON u.id = t.user_id
+            WHERE t.deadline_date IN (%s, %s)
+            AND t.user_id IS NOT NULL
+            AND t.status != 'completed'
+            AND (
+                t.reminder_sent IS NULL OR t.reminder_sent = 0
+                OR t.day_before_reminder_sent IS NULL OR t.day_before_reminder_sent = 0
+            )
+        """, (today, tomorrow))
+
+        tasks = cursor.fetchall()
+
+        for task in tasks:
+            deadline_dt = parse_deadline_datetime(task.get("deadline_date"), task.get("deadline_time"))
+            if not deadline_dt:
+                continue
+
+            recipients = build_reminder_recipients(
+                task.get("owner_email"),
+                task.get("extra_emails")
+            )
+
+            # 1) Day-before reminder (24 hours before deadline)
+            day_before_sent = int(task.get("day_before_reminder_sent") or 0) == 1
+            if not day_before_sent:
+                day_before_dt = deadline_dt - timedelta(days=1)
+                diff_day_before = (current_time - day_before_dt).total_seconds()
+                if 0 <= diff_day_before <= REMINDER_WINDOW_SECONDS:
+                    subject = f"⏰ Tomorrow's deadline: {task.get('name', 'Study task')}"
+                    body = format_reminder_email_body(task, "due tomorrow")
+                    if send_email(recipients, subject, body):
+                        cursor.execute(
+                            "UPDATE tasks SET day_before_reminder_sent = 1 WHERE id=%s AND user_id=%s",
+                            (task["id"], task["user_id"])
                         )
+                        db.commit()
+                        sent_count += 1
 
-                    if not deadline:
-                        continue
-
-                    deadline_dt = datetime.combine(date.today(), deadline)
-                    diff = abs((datetime.now() - deadline_dt).total_seconds())
-
-                    if diff > 60:
-                        continue
+            # 2) At-deadline reminder
+            deadline_sent = int(task.get("reminder_sent") or 0) == 1
+            if not deadline_sent:
+                diff_deadline = (current_time - deadline_dt).total_seconds()
+                if 0 <= diff_deadline <= REMINDER_WINDOW_SECONDS:
+                    subject = f"🚨 Deadline now: {task.get('name', 'Study task')}"
+                    body = format_reminder_email_body(task, "deadline now")
+                    email_ok = send_email(recipients, subject, body)
 
                     phone = (task.get("phone_number") or "").strip()
+                    sms_ok = False
+                    if phone and account_sid and auth_token and twilio_number:
+                        sms_ok = send_sms(phone, f"📚 Reminder: {task['name']} deadline now!")
 
-                    message = f"📚 Reminder: {task['name']} deadline now!"
-                    send_sms(phone, message)
+                    if email_ok or sms_ok:
+                        cursor.execute(
+                            "UPDATE tasks SET reminder_sent = 1 WHERE id=%s AND user_id=%s",
+                            (task["id"], task["user_id"])
+                        )
+                        db.commit()
+                        sent_count += 1
 
-                    cursor.execute(
-                        "UPDATE tasks SET reminder_sent = 1 WHERE id=%s AND user_id=%s",
-                        (task["id"], task["user_id"])
-                    )
-                    db.commit()
+        cursor.close()
+    except Exception as e:
+        print("❌ Scheduler error:", e)
+    finally:
+        if db and db.is_connected():
+            db.close()
 
-                cursor.close()
-                db.close()
+    return sent_count
 
-        except Exception as e:
-            print("❌ Scheduler error:", e)
+def deadline_sms_scheduler():
+    print("⏰ Deadline reminder scheduler started (email + optional SMS)...")
 
+    while True:
+        process_due_reminders()
         time.sleep(30)
+
+@app.cli.command("run-reminders")
+@click.option("--once", is_flag=True, help="Check due reminders once and exit.")
+def run_reminders_command(once):
+    """Run the deadline reminder worker (use separately from Gunicorn in production)."""
+    if once:
+        sent = process_due_reminders()
+        click.echo(f"Processed due reminders. Sent: {sent}")
+    else:
+        deadline_sms_scheduler()
 
 # =========================
 # TASK ROUTES
@@ -499,7 +719,7 @@ def get_tasks():
         return jsonify(tasks)
     except Exception as e:
         print(f"❌ Error fetching tasks: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Failed to load tasks"}), 500
     finally:
         if db and db.is_connected():
             db.close()
@@ -517,11 +737,13 @@ def add_task():
     
     try:
         cursor = db.cursor()
+        extra_emails, _ = parse_extra_emails(data.get("extra_emails"))
+        phone_number = (data.get("phone_number") or "").strip()
 
         cursor.execute("""
             INSERT INTO tasks
-            (user_id, name, subject, priority, duration, deadline_date, deadline_time, notes, status, phone_number, reminder_sent)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0)
+            (user_id, name, subject, priority, duration, deadline_date, deadline_time, notes, status, phone_number, extra_emails, reminder_sent, day_before_reminder_sent)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0)
         """, (
             session["user_id"],
             data.get("name"),
@@ -532,7 +754,8 @@ def add_task():
             data.get("deadline_time"),
             data.get("notes"),
             data.get("status", "todo"),
-            data.get("phone_number")
+            phone_number,
+            extra_emails
         ))
 
         db.commit()
@@ -541,7 +764,7 @@ def add_task():
         return jsonify({"message": "Task added"})
     except Exception as e:
         print(f"❌ Error adding task: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Failed to add task"}), 500
     finally:
         if db and db.is_connected():
             db.close()
@@ -571,7 +794,7 @@ def mark_done(task_id):
         return jsonify({"message": "Task marked done"})
     except Exception as e:
         print(f"❌ Error marking task done: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Failed to update task"}), 500
     finally:
         if db and db.is_connected():
             db.close()
@@ -588,40 +811,77 @@ def update_task(task_id):
         return jsonify({"error": "Database connection failed"}), 500
     
     try:
-        cursor = db.cursor()
-        cursor.execute("""
-            UPDATE tasks SET
-            name=%s, subject=%s, priority=%s, duration=%s,
-            deadline_date=%s, deadline_time=%s, notes=%s,
-            status=%s, phone_number=%s
-            WHERE id=%s AND user_id=%s
-        """, (
-            data.get("name"),
-            data.get("subject"),
-            data.get("priority"),
-            data.get("duration"),
-            data.get("deadline_date"),
-            data.get("deadline_time"),
-            data.get("notes"),
-            data.get("status"),
-            data.get("phone_number"),
-            task_id,
-            session["user_id"]
-        ))
-        if cursor.rowcount == 0:
-            cursor.execute(
-                "SELECT id FROM tasks WHERE id=%s AND user_id=%s",
-                (task_id, session["user_id"])
-            )
-            if not cursor.fetchone():
-                cursor.close()
-                return jsonify({"error": "Task not found"}), 404
+        cursor = db.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT deadline_date, deadline_time FROM tasks WHERE id=%s AND user_id=%s",
+            (task_id, session["user_id"])
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            cursor.close()
+            return jsonify({"error": "Task not found"}), 404
+
+        existing_date = existing.get("deadline_date")
+        if isinstance(existing_date, (datetime, date)):
+            existing_date = existing_date.strftime("%Y-%m-%d")
+        existing_time = normalize_time_to_hhmm(existing.get("deadline_time"))
+        deadline_changed = (
+            existing_date != data.get("deadline_date")
+            or existing_time != data.get("deadline_time")
+        )
+
+        extra_emails, _ = parse_extra_emails(data.get("extra_emails"))
+        phone_number = (data.get("phone_number") or "").strip()
+
+        if deadline_changed:
+            cursor.execute("""
+                UPDATE tasks SET
+                name=%s, subject=%s, priority=%s, duration=%s,
+                deadline_date=%s, deadline_time=%s, notes=%s,
+                status=%s, phone_number=%s, extra_emails=%s,
+                reminder_sent=0, day_before_reminder_sent=0
+                WHERE id=%s AND user_id=%s
+            """, (
+                data.get("name"),
+                data.get("subject"),
+                data.get("priority"),
+                data.get("duration"),
+                data.get("deadline_date"),
+                data.get("deadline_time"),
+                data.get("notes"),
+                data.get("status"),
+                phone_number,
+                extra_emails,
+                task_id,
+                session["user_id"]
+            ))
+        else:
+            cursor.execute("""
+                UPDATE tasks SET
+                name=%s, subject=%s, priority=%s, duration=%s,
+                deadline_date=%s, deadline_time=%s, notes=%s,
+                status=%s, phone_number=%s, extra_emails=%s
+                WHERE id=%s AND user_id=%s
+            """, (
+                data.get("name"),
+                data.get("subject"),
+                data.get("priority"),
+                data.get("duration"),
+                data.get("deadline_date"),
+                data.get("deadline_time"),
+                data.get("notes"),
+                data.get("status"),
+                phone_number,
+                extra_emails,
+                task_id,
+                session["user_id"]
+            ))
         db.commit()
         cursor.close()
         return jsonify({"message": "Task updated"})
     except Exception as e:
         print(f"❌ Error updating task: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Failed to update task"}), 500
     finally:
         if db and db.is_connected():
             db.close()
@@ -646,7 +906,7 @@ def delete_task(task_id):
         return jsonify({"message": "Task deleted"})
     except Exception as e:
         print(f"❌ Error deleting task: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Failed to delete task"}), 500
     finally:
         if db and db.is_connected():
             db.close()
@@ -657,6 +917,11 @@ def delete_task(task_id):
 
 @app.route("/weekly-plan/<week_start>", methods=["GET"])
 def get_weekly_plan(week_start):
+    try:
+        datetime.strptime(str(week_start), "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return jsonify({"error": "week_start must use YYYY-MM-DD"}), 400
+
     db = get_db_connection()
     if not db:
         return jsonify({"error": "Database connection failed"}), 500
@@ -672,7 +937,7 @@ def get_weekly_plan(week_start):
         return jsonify(plan or {})
     except Exception as e:
         print(f"❌ Error fetching weekly plan: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Failed to load weekly plan"}), 500
     finally:
         if db and db.is_connected():
             db.close()

@@ -92,15 +92,19 @@
                 <input type="time" id="taskTime" class="form-input" required>
               </div>
 
-              <!-- ✅ Added Phone Number Field -->
-              <div class="form-group">
-                <label class="form-label" for="taskPhone">Phone Number <span class="required">*</span></label>
-                <input type="tel" id="taskPhone" class="form-input" placeholder="+91XXXXXXXXXX" required>
-              </div>
+              <input type="hidden" id="taskPhone" value="">
 
-              <div class="form-group">
+              <div class="form-group" style="grid-column: 1 / -1;">
                 <label class="form-label" for="taskDuration">Study Duration (hours) <span class="required">*</span></label>
                 <input type="number" id="taskDuration" class="form-input" min="0.25" step="0.25" value="1" required>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+              <label class="form-label" for="taskExtraEmails">Extra Alert Emails (Optional — up to 10 teammates)</label>
+              <textarea id="taskExtraEmails" class="form-textarea" style="min-height:68px;" placeholder="friend1@gmail.com, friend2@gmail.com"></textarea>
+              <div style="font-size:0.75rem;color:var(--text3);">
+                Your own account email automatically receives both <strong>day-before</strong> and <strong>deadline</strong> email reminders. Add up to 10 comma-separated teammate emails for group tasks.
               </div>
             </div>
 
@@ -223,6 +227,7 @@ function populateFormWithTask(task) {
   document.getElementById("taskDate").value = task.deadline_date || "";
   document.getElementById("taskTime").value = task.deadline_time || "";
   document.getElementById("taskPhone").value = task.phone_number || "";
+  document.getElementById("taskExtraEmails").value = task.extra_emails || "";
   document.getElementById("taskDuration").value = task.duration || "1";
   document.getElementById("taskNotes").value = task.notes || "";
 }
@@ -238,7 +243,8 @@ function getFormData() {
     status: document.getElementById("taskStatus").value,
     deadline_date: document.getElementById("taskDate").value,
     deadline_time: document.getElementById("taskTime").value,
-    phone_number: document.getElementById("taskPhone").value,
+    phone_number: document.getElementById("taskPhone").value.trim(),
+    extra_emails: document.getElementById("taskExtraEmails").value.trim(),
     duration: document.getElementById("taskDuration").value,
     notes: document.getElementById("taskNotes").value
   };
@@ -268,9 +274,23 @@ function validateForm(data) {
     showNotification("❌ Deadline time is required", "error");
     return false;
   }
-  if (!data.phone_number.trim()) {
-    showNotification("❌ Phone number is required", "error");
-    return false;
+  if (data.extra_emails) {
+    const emails = data.extra_emails
+      .split(/[,;\n]+/)
+      .map(e => e.trim().toLowerCase())
+      .filter(Boolean);
+    const unique = [...new Set(emails)];
+    const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+    for (const email of unique) {
+      if (!emailPattern.test(email)) {
+        showNotification("❌ Invalid email: " + email, "error");
+        return false;
+      }
+    }
+    if (unique.length > 10) {
+      showNotification("❌ You can add at most 10 extra alert emails", "error");
+      return false;
+    }
   }
   return true;
 }

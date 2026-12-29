@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.DS_Store
+send_sms.py
+.venv
+venv/
+*.env.local
+*recovery_code*
+*.pem
+*.key

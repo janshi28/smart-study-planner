@@ -268,6 +268,20 @@
       <a href="task.html" class="btn btn-primary">＋ &nbsp;New Task</a>
     </div>
 
+    <!-- Smart Workload Insight -->
+    <div id="smartInsightCard" class="card anim d2" style="margin-bottom:1.2rem;background:linear-gradient(135deg,#fffaf5 0%,#fff1e6 100%);border:1.5px solid #ffd2b3;display:none;">
+      <div class="card-body" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1.05rem 1.35rem;">
+        <div style="flex:1;min-width:220px;">
+          <div style="font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--orange-d);margin-bottom:.25rem;">
+            Smart Study Coach
+          </div>
+          <div id="smartInsightHeadline" style="font-size:1rem;font-weight:800;color:var(--text);"></div>
+          <div id="smartInsightDetail" style="font-size:.82rem;font-weight:600;color:var(--text2);margin-top:.2rem;"></div>
+        </div>
+        <div id="smartInsightActions" style="display:flex;gap:.55rem;flex-wrap:wrap;"></div>
+      </div>
+    </div>
+
     <!-- Stats -->
     <div class="stats-grid anim d2">
       <div class="stat-card sc-orange">
@@ -486,23 +500,47 @@
     return priority == 1 ? 'High' : priority == 3 ? 'Low' : 'Medium';
   }
 
+  function toLocalDateStr(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function parseTaskDeadline(task) {
+    if (!task.deadline_date) return null;
+    const parts = String(task.deadline_date).split("-").map(Number);
+    if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return null;
+    const [hh = 23, mm = 59] = String(task.deadline_time || "23:59").split(":").map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2], Number.isFinite(hh) ? hh : 23, Number.isFinite(mm) ? mm : 59, 0, 0);
+  }
+
   /**
    * Get deadline text badge
    */
   function getDeadlineText(task) {
-    if (!task.deadline_date || !task.deadline_time) return "No date";
+    if (!task.deadline_date) return "No date";
 
-    const deadline = new Date(`${task.deadline_date}T${task.deadline_time}`);
+    if (task.status === 'completed') {
+      return `<span class="badge badge-completed">Done</span>`;
+    }
+
+    const deadline = parseTaskDeadline(task);
+    if (!deadline) return "No date";
+
     const now = new Date();
-    const diffMs = deadline - now;
-
-    if (diffMs < 0 && task.status !== 'completed') {
+    if (deadline < now) {
       return '<span class="badge badge-overdue">Overdue</span>';
     }
-    if (diffMs < 86400000) {
+
+    const todayStr = toLocalDateStr(now);
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowStr = toLocalDateStr(tomorrow);
+
+    if (task.deadline_date === todayStr) {
       return '<span class="badge badge-progress">Today</span>';
     }
-    if (diffMs < 172800000) {
+    if (task.deadline_date === tomorrowStr) {
       return '<span class="badge badge-progress">Tomorrow</span>';
     }
     return `<span style="font-size:.72rem;font-weight:700;color:var(--text3);">${escapeHtml(task.deadline_date)}</span>`;
@@ -528,11 +566,8 @@
       }
       const allTasks = await response.json() || [];
       
-      const todayTasks = allTasks.filter(t => {
-        const taskDate = new Date(t.deadline_date);
-        const today = new Date();
-        return taskDate.toDateString() === today.toDateString();
-      });
+      const todayStr = toLocalDateStr(today);
+      const todayTasks = allTasks.filter(t => t.deadline_date === todayStr);
 
       // Get today's weekly plan
       const weekStart = getWeekStartDate();
@@ -597,11 +632,8 @@
     const today = new Date();
     const day = today.getDay();
     const diff = today.getDate() - day + (day === 0 ? -6 : 1);
-    const weekStart = new Date(today.setDate(diff));
-    const y = weekStart.getFullYear();
-    const m = String(weekStart.getMonth() + 1).padStart(2, "0");
-    const d = String(weekStart.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    const weekStart = new Date(today.getFullYear(), today.getMonth(), diff);
+    return toLocalDateStr(weekStart);
   }
 
   /**
@@ -648,6 +680,9 @@
         }
       }, 400);
 
+      // Update smart rule-based insight card
+      updateSmartInsight(tasks);
+
       // Load upcoming tasks
       loadUpcomingTasks(tasks);
 
@@ -663,14 +698,106 @@
   }
 
   /**
+   * Rule-based Smart Study Coach insight banner (zero AI, instant math)
+   */
+  function updateSmartInsight(tasks) {
+    const card = document.getElementById("smartInsightCard");
+    const headline = document.getElementById("smartInsightHeadline");
+    const detail = document.getElementById("smartInsightDetail");
+    const actions = document.getElementById("smartInsightActions");
+    if (!card || !headline || !detail || !actions) return;
+
+    const unfinished = tasks.filter(t => t.status !== "completed");
+    actions.replaceChildren();
+    card.style.display = "block";
+
+    if (unfinished.length === 0) {
+      headline.textContent = "🎉 All caught up! Zero pending tasks.";
+      detail.textContent = "Enjoy your break or plan next week ahead.";
+      const link = document.createElement("a");
+      link.href = "weekly-plan.html";
+      link.className = "btn btn-secondary btn-sm";
+      link.textContent = "📅 Weekly Plan";
+      actions.appendChild(link);
+      return;
+    }
+
+    const now = new Date();
+    const todayStr = toLocalDateStr(now);
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowStr = toLocalDateStr(tomorrow);
+
+    const overdue = unfinished.filter(t => {
+      const dl = parseTaskDeadline(t);
+      return dl && dl < now;
+    });
+    const dueToday = unfinished.filter(t => t.deadline_date === todayStr && !overdue.includes(t));
+    const dueTomorrow = unfinished.filter(t => t.deadline_date === tomorrowStr);
+
+    const sumHours = list => list.reduce((sum, t) => sum + (Number(t.duration) || 0), 0);
+    const todayHrs = sumHours(dueToday);
+    const tomorrowHrs = sumHours(dueTomorrow);
+
+    // Pick #1 recommended task using same priority rule:
+    // overdue -> due today -> upcoming, then priority -> deadline -> shorter duration
+    const rank = t => {
+      const dl = parseTaskDeadline(t);
+      if (dl && dl < now) return 0;
+      if (t.deadline_date === todayStr) return 1;
+      return 2;
+    };
+    const recommended = unfinished.slice().sort((a, b) => {
+      const ra = rank(a), rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      const pa = Number(a.priority) || 2, pb = Number(b.priority) || 2;
+      if (pa !== pb) return pa - pb;
+      const da = parseTaskDeadline(a)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      const db = parseTaskDeadline(b)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      if (da !== db) return da - db;
+      return (Number(a.duration) || 0) - (Number(b.duration) || 0);
+    })[0];
+
+    const recHrs = Math.max(0.25, Number(recommended.duration) || 1);
+    const focusMins = Math.min(120, Math.max(15, Math.round(recHrs * 60)));
+
+    if (overdue.length > 0) {
+      headline.textContent = `⚠️ ${overdue.length} overdue task${overdue.length === 1 ? "" : "s"} — start "${recommended.name}" first`;
+      detail.textContent = `Priority: ${getPriorityLabel(recommended.priority)} · Estimated: ${recHrs}h. ${tomorrowHrs > 0 ? `Also ${tomorrowHrs.toFixed(1).replace(/\.0$/, "")}h due tomorrow.` : "Knock this out to get back on track!"}`;
+    } else if (tomorrowHrs >= 4) {
+      headline.textContent = `⚠️ Heavy day tomorrow: ${tomorrowHrs.toFixed(1).replace(/\.0$/, "")}h of tasks due`;
+      detail.textContent = `Get a head start today with "${recommended.name}" (${recHrs}h, ${getPriorityLabel(recommended.priority)} priority).`;
+    } else if (dueToday.length > 0) {
+      headline.textContent = `🎯 Focus next: "${recommended.name}" (due today)`;
+      detail.textContent = `${dueToday.length} task${dueToday.length === 1 ? "" : "s"} left today (${todayHrs.toFixed(1).replace(/\.0$/, "")}h total).`;
+    } else {
+      headline.textContent = `✨ Ahead of deadlines! Recommended next: "${recommended.name}"`;
+      detail.textContent = `${getPriorityLabel(recommended.priority)} priority · Estimated: ${recHrs}h · Stay consistent!`;
+    }
+
+    const focusBtn = document.createElement("a");
+    focusBtn.href = `study-timer.html?mins=${encodeURIComponent(focusMins)}&task=${encodeURIComponent(recommended.name || "Study session")}`;
+    focusBtn.className = "btn btn-primary btn-sm";
+    focusBtn.textContent = "▶ Start Focus";
+    actions.appendChild(focusBtn);
+
+    const scheduleBtn = document.createElement("a");
+    scheduleBtn.href = "study-schedule.html";
+    scheduleBtn.className = "btn btn-secondary btn-sm";
+    scheduleBtn.textContent = "🗓️ Smart Schedule";
+    actions.appendChild(scheduleBtn);
+  }
+
+  /**
    * Load and display upcoming tasks
    */
   function loadUpcomingTasks(tasks) {
     const upcoming = tasks
       .filter(t => t.status !== 'completed')
       .sort((a, b) => {
-        const aTime = new Date(`${a.deadline_date}T${a.deadline_time || "23:59:00"}`);
-        const bTime = new Date(`${b.deadline_date}T${b.deadline_time || "23:59:00"}`);
+        const aDl = parseTaskDeadline(a);
+        const bDl = parseTaskDeadline(b);
+        const aTime = aDl ? aDl.getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = bDl ? bDl.getTime() : Number.MAX_SAFE_INTEGER;
         return aTime - bTime;
       })
       .slice(0, 6);

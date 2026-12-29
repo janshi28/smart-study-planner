@@ -38,7 +38,7 @@
       <div class="page-title-wrap">
         <div class="page-eyebrow">Search</div>
         <div class="page-title">🔍 Search Tasks</div>
-        <div class="page-sub">Binary Search O(log n) on name prefix · Linear scan for filters</div>
+        <div class="page-sub">Search across task name, subject or notes · Filter by priority, status and deadline</div>
       </div>
     </div>
 
@@ -107,32 +107,23 @@
   const filters={search:'',priority:'',status:'',deadline:''};
   let allTasks=[];
 
-  function sortByName(tasks){
-    return tasks.slice().sort((a,b)=>a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  function toLocalDateStr(dateObj){
+    const y=dateObj.getFullYear();
+    const m=String(dateObj.getMonth()+1).padStart(2,'0');
+    const d=String(dateObj.getDate()).padStart(2,'0');
+    return `${y}-${m}-${d}`;
   }
 
-  function binarySearchPrefix(sorted,prefix){
-    const p=prefix.toLowerCase();
-    if(!p) return sorted.slice();
-
-    let lo=0,hi=sorted.length-1,found=-1;
-
-    while(lo<=hi){
-      const mid=(lo+hi)>>1;
-      const n=sorted[mid].name.toLowerCase();
-
-      if(n.startsWith(p)){found=mid;break;}
-      n<p?lo=mid+1:hi=mid-1;
-    }
-
-    if(found===-1) return [];
-
-    let l=found,r=found;
-    while(l>0&&sorted[l-1].name.toLowerCase().startsWith(p))l--;
-    while(r<sorted.length-1&&sorted[r+1].name.toLowerCase().startsWith(p))r++;
-
-    return sorted.slice(l,r+1);
+  function parseTaskDeadline(task){
+    if(!task.deadline_date) return null;
+    const parts=String(task.deadline_date).split('-').map(Number);
+    if(parts.length!==3 || parts.some(n=>!Number.isFinite(n))) return null;
+    const timeStr=task.deadline_time || '23:59';
+    const [hh=23,mm=59]=String(timeStr).split(':').map(Number);
+    return new Date(parts[0], parts[1]-1, parts[2], Number.isFinite(hh)?hh:23, Number.isFinite(mm)?mm:59, 0, 0);
   }
+
+  let tasksLoaded=false;
 
   async function loadTasks(){
     try {
@@ -142,61 +133,49 @@
         throw new Error(error.error || "Failed to load tasks");
       }
       allTasks = await response.json() || [];
+      tasksLoaded = true;
     } catch(e) {
       console.error("Error loading tasks:", e);
-      showNotif("Failed to load tasks", "error");
+      showNotif(e.message || "Failed to load tasks", "error");
     }
   }
 
-  async function performSearch(){
-    await loadTasks();
-    
-    let results=[...allTasks];
-    let algo='Linear scan O(n)';
+  async function performSearch(forceReload=false){
+    if(forceReload || !tasksLoaded){
+      await loadTasks();
+    }
 
-    const onlyName=filters.search&&!filters.priority&&!filters.status&&!filters.deadline;
+    let results=[...allTasks];
+    const algo='Substring match (name, subject, notes)';
 
     if(filters.search){
       const q=filters.search.toLowerCase();
-
-      if(onlyName){
-        algo='Binary Search O(log n)';
-        const sorted=sortByName(allTasks);
-        const bs=binarySearchPrefix(sorted,q);
-        const bsIds=new Set(bs.map(t=>t.id));
-
-        const extra=allTasks.filter(t=>
-          !bsIds.has(t.id)&&
-          (t.subject.toLowerCase().includes(q)||
-          (t.notes&&t.notes.toLowerCase().includes(q)))
-        );
-
-        results=[...bs,...extra];
-      } else {
-        results=results.filter(t=>
-          t.name.toLowerCase().includes(q)||
-          t.subject.toLowerCase().includes(q)||
-          (t.notes&&t.notes.toLowerCase().includes(q))
-        );
-      }
+      results=results.filter(t=>
+        String(t.name || '').toLowerCase().includes(q)||
+        String(t.subject || '').toLowerCase().includes(q)||
+        String(t.notes || '').toLowerCase().includes(q)
+      );
     }
 
     if(filters.priority)
-      results=results.filter(t=>t.priority==parseInt(filters.priority));
+      results=results.filter(t=>Number(t.priority)===parseInt(filters.priority,10));
 
     if(filters.status)
       results=results.filter(t=>t.status===filters.status);
 
     if(filters.deadline){
       const now=new Date();
-      const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+      const todayStr=toLocalDateStr(now);
+      const endOfWeekDate=new Date(now.getFullYear(),now.getMonth(),now.getDate()+6);
+      const endOfWeekStr=toLocalDateStr(endOfWeekDate);
 
       results=results.filter(t=>{
-        const dl=new Date(`${t.deadline_date}T${t.deadline_time || "23:59"}`);
+        const dl=parseTaskDeadline(t);
+        if(!dl) return false;
 
-        if(filters.deadline==='today') return dl.toDateString()===today.toDateString();
-        if(filters.deadline==='week') return dl>=today&&dl<=new Date(today.getTime()+7*86400000);
-        if(filters.deadline==='overdue') return dl<today&&t.status!=='completed';
+        if(filters.deadline==='today') return t.deadline_date===todayStr;
+        if(filters.deadline==='week') return t.status!=='completed' && t.deadline_date>=todayStr && t.deadline_date<=endOfWeekStr;
+        if(filters.deadline==='overdue') return dl<now && t.status!=='completed';
 
         return true;
       });
@@ -206,22 +185,26 @@
       results.length+' result'+(results.length!==1?'s':'');
 
     document.getElementById('searchMeta').innerHTML =
-      filters.search ? `<span class="algo-badge">Algorithm: ${algo}</span>` : '';
+      filters.search ? `<span class="algo-badge">Search: ${algo}</span>` : '';
 
     const grid=document.getElementById('resultsGrid');
 
     grid.innerHTML=results.length===0
       ?'<div class="card" style="grid-column:1/-1"><div class="empty"><div class="empty-icon">🔍</div><div class="empty-title">No results found</div></div></div>'
-      :results.map(t=>`
+      :results.map(t=>{
+        const dl=parseTaskDeadline(t);
+        const overdue=dl && dl<new Date() && t.status!=='completed';
+        return `
         <div class="task-card" style="border-left:4px solid ${borderColor(t.priority)};">
           <div class="task-card-head">
             <span class="task-card-name">${escapeHtml(t.name)}</span>
             <span class="badge ${pClass(t.priority)}">${pLabel(t.priority)}</span>
           </div>
           <div class="task-meta">
-            <span>📚 ${escapeHtml(t.subject)}</span>
-            <span>📅 ${escapeHtml(t.deadline_date)}</span>
+            <span>📚 ${escapeHtml(t.subject || 'General')}</span>
+            <span class="${overdue?'badge badge-overdue':''}">📅 ${escapeHtml(t.deadline_date || 'No date')}${overdue?' (Overdue)':''}</span>
             <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
+            ${t.extra_emails ? `<span title="Extra alert emails: ${escapeHtml(t.extra_emails)}">👥 +${String(t.extra_emails).split(',').filter(s=>s.trim()).length}</span>` : ''}
           </div>
           <div class="task-actions">
             ${t.status!=='completed'?`<button class="btn btn-success btn-sm" onclick="markDone(${t.id})">✅ Done</button>`:''}
@@ -229,7 +212,7 @@
             <button class="btn btn-danger btn-sm" onclick="deleteTask(${t.id})">🗑️ Delete</button>
           </div>
         </div>
-      `).join('');
+      `;}).join('');
   }
 
   document.getElementById('searchInput').addEventListener('input',function(){
@@ -271,12 +254,14 @@
   window.markDone = async function(id){
     try {
       const response = await fetch(`${API_BASE}/mark-done/${id}`, {method: "PUT"});
-      if(response.ok) {
-        showNotif('Task completed!');
-        await performSearch();
+      if(!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || 'Error updating task');
       }
+      showNotif('Task completed!');
+      await performSearch(true);
     } catch(e) {
-      showNotif('Error updating task', 'error');
+      showNotif(e.message || 'Error updating task', 'error');
     }
   };
 
@@ -284,18 +269,20 @@
     if(confirm('Delete?')){
       try {
         const response = await fetch(`${API_BASE}/delete-task/${id}`, {method: "DELETE"});
-        if(response.ok) {
-          showNotif('Deleted.','error');
-          await performSearch();
+        if(!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.error || 'Error deleting task');
         }
+        showNotif('Deleted.','success');
+        await performSearch(true);
       } catch(e) {
-        showNotif('Error deleting task', 'error');
+        showNotif(e.message || 'Error deleting task', 'error');
       }
     }
   };
 
   document.addEventListener("DOMContentLoaded", async function(){
-    await performSearch();
+    await performSearch(true);
   });
 </script>
 </body></html>
