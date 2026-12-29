@@ -1,72 +1,84 @@
-# Smart Study Planner
+<div align="center">
 
-A web app for students to manage study tasks, plan the week and follow a daily study schedule.
+# 📚 Smart Study Planner
 
-## Features
+**Plan smarter. Study on time. Never miss a deadline.**
+</div>
 
-- Register, log in and log out. Each user sees their own data.
-- Add, edit, complete and delete tasks with priority, duration and deadline
-- Dashboard with progress statistics
-- Search and filter tasks
-- Weekly study plan
-- Study schedule: overdue tasks first, then tasks due today, then by priority, deadline and duration (rule-based)
-- Study timer
-- SMS deadline reminders through Twilio (optional)
+A web app that helps students organise study tasks, plan their week, follow a daily study schedule and get deadline reminders.
 
-## Tech stack
+---
 
-- Frontend: HTML, CSS, JavaScript
-- Backend: Python, Flask
-- Database: MySQL or MariaDB
+## ✨ Features
 
-## Run locally
+| Feature | What it does |
+|---|---|
+| 🔐 **Accounts** | Register and log in; each student sees only their own data |
+| ✅ **Tasks** | Add, edit, complete and delete tasks |
+| 📊 **Dashboard** | Progress and study suggestions |
+| 🔍 **Search** | Search and filter tasks |
+| 🗓️ **Weekly Plan** | Plan Monday to Sunday |
+| ⏰ **Study Schedule** | Daily schedule with breaks (rule-based, no AI) |
+| 🍅 **Study Timer** | Pomodoro and custom timers |
+| 📧 **Reminders** | Email one day before and at the deadline |
 
-1. Clone the project.
+---
 
-   ```bash
-   git clone https://github.com/janshi28/smart-study-planner.git
-   cd smart-study-planner
-   ```
+## 🛠️ Tech Stack
 
-2. Install the packages.
+| Layer | Technology |
+|---|---|
+| **Frontend** | HTML, CSS, JavaScript |
+| **Backend** | Python, Flask |
+| **Database** | MySQL |
 
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
+---
 
-3. Start MySQL (for example, from XAMPP).
+## 🚀 Run Locally
 
-4. Set up the database.
-   - New install: run `database_setup.sql`.
-   - Existing single-user database: back it up first, then follow `MULTI_USER_SETUP.md`.
-
-5. Create a `.env` file in the project folder. Never commit this file.
-
-   ```text
-   DB_HOST=localhost
-   DB_USER=your_database_user
-   DB_PASSWORD=your_database_password
-   DB_NAME=smart_study_planner
-   SECRET_KEY=a_long_random_string
-   SESSION_COOKIE_SECURE=false
-
-   # Optional, for SMS reminders
-   TWILIO_ACCOUNT_SID=
-   TWILIO_AUTH_TOKEN=
-   TWILIO_PHONE=
-   OWNER_PHONE=
-   ```
-
-6. Start the app.
-
-   ```bash
-   python app.py
-   ```
-
-## Tests
+### 1️⃣ Clone and install
 
 ```bash
-python -m unittest discover -s tests -v
+git clone https://github.com/janshi28/smart-study-planner.git
+cd smart-study-planner
+python -m pip install -r requirements.txt
 ```
 
-The tests use an in-memory database, so they do not check a real MySQL server.
+### 2️⃣ Start the database
+
+Start **MySQL** (for example, from XAMPP).
+
+### 3️⃣ Set up the database
+
+- **New install:** run `database_setup.sql`.
+- **Existing database:** back it up, follow `MULTI_USER_SETUP.md`, then run `database_migrations/002_email_reminders.sql`.
+
+### 4️⃣ Configure
+
+Create a `.env` file in the project folder:
+
+```text
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=your_database_user
+DB_PASSWORD=your_database_password
+DB_NAME=smart_study_planner
+SECRET_KEY=a_long_random_string
+SESSION_COOKIE_SECURE=false
+ALLOW_REGISTRATION=true
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your_sender_email
+SMTP_PASSWORD=your_app_password
+SMTP_FROM=your_sender_email
+```
+
+> ⚠️ **Never commit your `.env` file.**
+
+### 5️⃣ Start the app
+
+```bash
+python app.py
+```
+
+---
